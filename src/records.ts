@@ -31,6 +31,9 @@ const MIN_LABELS = 2;
 export const SKIP_TURN = "skip turn";
 const CODE_SOURCES: Source[] = ["harness code", "other repo"];
 const SECURITY_TERM = /inject|guard|auth(?!or)|permission|secur|sanitiz|moderat|credential|password|secret/i;
+const TEXT_SEARCH = /\.test\(|re\.(search|match|fullmatch|findall)\(|\.match\(|\.includes\(|\.startsWith\(|\.startswith\(|\.endsWith\(|\.endswith\(|\bin\s+\w/;
+const WORDY_PATTERN = /(["'`/])[^"'`\n]*[A-Za-z]{3,}[^"'`\n]*\1/;
+const JUDGES_TEXT = "judges text";
 export const CLASS_ORDER: CrossroadsClass[] = ["llm closed choice", "prompt instruction", "harness branch", "rule pretending to judge"];
 export const LLM_CLASSES: CrossroadsClass[] = ["llm closed choice", "prompt instruction"];
 
@@ -103,6 +106,7 @@ export function proposeFallback(unitClass: CrossroadsClass): string {
 // Gates are derived from the record alone, so a human edit to `fallback` or `overrides` takes effect on the next report.
 export function applyGates(record: CandidateRecord): void {
 	record.gates = { [SKIP_TURN]: skipTurnGate(record), security: securityGate(record), fallback: fallbackGate(record) };
+	if (!LLM_CLASSES.includes(record.class)) record.gates[JUDGES_TEXT] = judgesTextGate(record);
 	for (const [name, status] of Object.entries(record.overrides)) record.gates[name] = { status, reason: "human override" };
 }
 
@@ -123,6 +127,14 @@ function securityGate(record: CandidateRecord): Gate {
 
 function fallbackGate(record: CandidateRecord): Gate {
 	return record.fallback.accepted ? { status: "pass", reason: "proposed fallback accepted" } : { status: "unknown", reason: "fallback rejected by a human" };
+}
+
+// A code branch is a candidate only when it searches text for words; typeof, exact equality and membership in a list of codes check
+// values that code produced, where a rule is already the right tool.
+// shortcut: reads the condition's first line only; a word search on program output (an error message) still passes, reject it by override.
+function judgesTextGate(record: CandidateRecord): Gate {
+	if (TEXT_SEARCH.test(record.excerpt) && WORDY_PATTERN.test(record.excerpt)) return { status: "pass", reason: "searches text for words" };
+	return { status: "fail", reason: "exact check on a value code produced: a rule is the right tool" };
 }
 
 export function gateStatus(record: CandidateRecord): GateStatus {
