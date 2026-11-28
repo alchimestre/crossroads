@@ -15,16 +15,21 @@ export type Unit = {
 	occurrences?: Occurrences;
 	endLine?: number; // code units: last line of the matched statement
 	branchesOnAnswer?: boolean;
+	proposal?: Proposal;
 };
 
 export type Occurrences = { count: number; samples: Pick[] };
 export type Pick = { kind: string; choice: string; input?: string; session?: string; callId?: string };
+
+export type Proposal = Partial<Record<"instructions" | "input", string>>;
 
 const IGNORED = /(^|\/)(node_modules|\.git|\.scratch|dist|build|vendor|forks)\//;
 const TEST_FILE = /\/(tests?|__tests__|spec|fixtures)\/|\.(test|spec)\.[jt]sx?$|\/test_[^/]*\.py$|_test\.py$|\/conftest\.py$/;
 const MIN_CONDITION_ITEMS = 2;
 const SAMPLES_PER_KIND = 5;
 const MIN_SCALE_VALUES = 2;
+const MIN_PROMPT_WORDS = 3;
+export const DECISION_PICK_PREFIX = "decision:";
 
 export function listFiles(root: string, pattern: string): string[] {
 	return globSync(pattern, { cwd: root }).filter((path) => !IGNORED.test(`/${path}`)).sort();
@@ -77,6 +82,7 @@ export function attachPicks(units: Unit[], picks: Pick[]): Unit[] {
 	const byKind = Map.groupBy(picks, (pick) => pick.kind);
 	const extra: Unit[] = [];
 	for (const [kind, group] of byKind) {
+		if (kind.startsWith(DECISION_PICK_PREFIX)) continue;
 		const occurrences = { count: group.length, samples: group.slice(0, SAMPLES_PER_KIND) };
 		const catalog = units.find((unit) => unit.heading === `${kind} routing`);
 		if (catalog) {
@@ -201,11 +207,13 @@ function llmCallUnit(root: string, matches: Match[], m: Match): Unit {
 	const unit = codeUnit(matches, m, HARNESS_PATH.test(m.file) ? "harness code" : "other repo", "llm closed choice");
 	const scope = scopeText(matches, m);
 	const branches = answerBranches(scope, m.text);
-	unit.branchesOnAnswer = branches.length > 0;
 	const schema = schemaLabels(scope, m.text);
 	const digits = branches.flatMap((branch) => branch.match(TRAILING_DIGIT)?.slice(1) ?? []);
 	const labels = schema.length >= MIN_CONDITION_ITEMS ? schema : [...new Set([...constantLabels(root, m.file, branches), ...digits])];
-	if (labels.length >= MIN_CONDITION_ITEMS) unit.options = Object.fromEntries(labels.map((label) => [label, ""]));
+	const hasLabels = labels.length >= MIN_CONDITION_ITEMS;
+	unit.branchesOnAnswer = (hasLabels ? branches : branches.filter((branch) => !SENTINEL_COMPARISON.test(branch))).length > 0;
+	if (hasLabels) unit.options = Object.fromEntries(labels.map((label) => [label, ""]));
+	unit.proposal = { instructions: promptText(root, m.file, scope, m.text), input: argumentNames(m.text).join(", ") };
 	return unit;
 }
 
@@ -226,6 +234,17 @@ export function schemaLabels(scope: string, call: string): string[] {
 	return [...members.matchAll(QUOTED)].map((quoted) => quoted[2]);
 }
 
+const KEYWORD_ARGUMENT = /\b(\w+)\s*[:=](?![=])/g;
+const POSITIONAL_ARGUMENT = /[(,]\s*([A-Za-z_]\w*)\s*(?=[,)])/g;
+
+// The names a call receives: keyword and object keys, and identifiers passed by position.
+// shortcut: names only, not what each argument holds; an argument built from an expression is missed.
+export function argumentNames(call: string): string[] {
+	const text = call.replace(QUOTED, '""');
+	const names = [...text.matchAll(KEYWORD_ARGUMENT), ...text.matchAll(POSITIONAL_ARGUMENT)].map((match) => match[1]);
+	return [...new Set(names)];
+}
+
 const CONSTANT_NAME = /\b[A-Z][A-Z0-9_]+\b/g;
 const PYTHON_IMPORT = /^from\s+([\w.]+)\s+import\s+(\([^)]*\)|.*)$/gm;
 const TRAILING_DIGIT = /(?<![\w.])([0-9])$/;
@@ -236,7 +255,7 @@ export function constantLabels(root: string, file: string, branches: string[]): 
 	const source = readFileSync(join(root, file), "utf8");
 	const names = new Set(branches.flatMap((branch) => branch.match(CONSTANT_NAME) ?? []));
 	return [...names].flatMap((name) => {
-		const value = (source.match(constantDefinition(name)) ?? importedDefinition(root, file, source, name))?.[1] ?? "";
+		const value = constantValue(root, file, source, name, constantDefinition) ?? "";
 		return [...value.matchAll(QUOTED)].map((quoted) => quoted[2]);
 	});
 }
@@ -245,21 +264,46 @@ function constantDefinition(name: string): RegExp {
 	return new RegExp(`^(?:export\\s+)?(?:const\\s+)?${name}\\s*(?::[^=\\n]+)?=\\s*([[({][^\\])}]*[\\])}]|["'][^"'\\n]*["'])`, "m");
 }
 
-function importedDefinition(root: string, file: string, source: string, name: string): RegExpMatchArray | null {
+function importedDefinition(root: string, file: string, source: string, name: string, definition: (name: string) => RegExp): RegExpMatchArray | null {
 	const imported = [...source.matchAll(PYTHON_IMPORT)].find((line) => new RegExp(`\\b${name}\\b`).test(line[2]));
 	if (!imported) return null;
 	const modulePath = `${imported[1].replace(/^\.+/, "").replaceAll(".", "/")}.py`;
 	for (let dir = dirname(file); ; dir = dirname(dir)) {
 		const candidate = join(root, dir, modulePath);
-		if (existsSync(candidate)) return readFileSync(candidate, "utf8").match(constantDefinition(name));
+		if (existsSync(candidate)) return readFileSync(candidate, "utf8").match(definition(name));
 		if (dirname(dir) === dir) return null;
 	}
 }
 
+function constantValue(root: string, file: string, source: string, name: string, definition: (name: string) => RegExp): string | undefined {
+	const match = source.match(definition(name)) ?? importedDefinition(root, file, source, name, definition);
+	return match?.slice(1).find((group) => group !== undefined);
+}
+
+function promptDefinition(name: string): RegExp {
+	return new RegExp(`^(?:export\\s+)?(?:const\\s+)?${name}\\s*(?::[^=\\n]+)?=\\s*(?:"""([\\s\\S]*?)"""|'''([\\s\\S]*?)'''|\`([\\s\\S]*?)\`|"([^"\\n]*)"|'([^'\\n]*)')`, "m");
+}
+
+function isPrompt(text: string | undefined): text is string {
+	return text !== undefined && text.trim().split(/\s+/).length >= MIN_PROMPT_WORDS;
+}
+
+// The instructions: the first string the call receives with at least MIN_PROMPT_WORDS words, a literal in the call or a constant the call or its function names.
+// shortcut: a prompt built from a variable, template or concatenation is not proposed; write it by hand.
+function promptText(root: string, file: string, scope: string, call: string): string | undefined {
+	const source = readFileSync(join(root, file), "utf8");
+	const literals = [...call.matchAll(QUOTED)].map((quoted) => quoted[2]);
+	const constantNames = [...new Set([call, scope].flatMap((text) => text.match(CONSTANT_NAME) ?? []))];
+	const constants = constantNames.map((name) => constantValue(root, file, source, name, promptDefinition));
+	return [...literals, ...constants].find(isPrompt)?.replace(/\s+/g, " ").trim();
+}
+
 const ASSIGNED_NAME = /(?:(\w+)|\{\s*(\w+)[^}]*\})\s*(?::[^=\n]+)?=\s*(?:await\s+)?$/;
 const ANSWER_PATH = String.raw`(?:\??\.\w+(?:\(\))?|\[[^\]\n]*\])*`;
-const LITERAL = String.raw`(?:["'\`]|(?:true|false|True|False)\b)`;
-const RESPONSE_METADATA = /\.(stop_reason|stopReason|finish_reason|finishReason|status|status_code|statusCode|role|type|model|usage|length)\b/;
+const LITERAL = String.raw`(?:"[^"\n]*"|'[^'\n]*'|\`[^\`\n]*\`|(?:true|false|True|False)\b)`;
+const RESPONSE_METADATA = /(?:\.|\[\s*["'])(?:stop_reason|stopReason|finish_reason|finishReason|status|status_code|statusCode|role|type|model|usage|length)\b/;
+// shortcut: a whole-answer comparison with one non-yes/no literal is a sentinel on a call with no labels, upgrade when such a sentinel is a real decision.
+const SENTINEL_COMPARISON = /^\w+\s*[=!]==?\s*(["'`])(?!(?:yes|no|y|n|true|false)\1)[^"'`\n]*\1$/i;
 
 // A branch is a comparison of the answer with a literal, a membership test, or a switch/match on it; a truthiness or None check is not,
 // nor is a test of response metadata such as stop_reason, which says how the call ended, not what it answered.

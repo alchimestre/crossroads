@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import type { Question } from "./backend.ts";
-import type { CrossroadsClass, Occurrences, Source, Unit } from "./extract.ts";
+import type { CrossroadsClass, Occurrences, Proposal, Source, Unit } from "./extract.ts";
 
 export type GateStatus = "pass" | "fail" | "unknown";
 export type Gate = { status: GateStatus; reason: string };
 
-export type Contract = Question & { input: string; reference: string };
+export type ProposedField = keyof Proposal;
+export type Contract = Question & { input: string; reference: string; proposed?: ProposedField[] };
 
 export type CandidateRecord = {
 	id: string;
@@ -40,6 +41,7 @@ const ERROR_FILE = /(?:^|\/)errors?\.\w+:/;
 const JUDGES_TEXT = "judges text";
 export const CLASS_ORDER: CrossroadsClass[] = ["llm closed choice", "prompt instruction", "harness branch", "rule pretending to judge"];
 export const LLM_CLASSES: CrossroadsClass[] = ["llm closed choice", "prompt instruction"];
+const PROPOSABLE: ProposedField[] = ["instructions", "input"];
 
 export function normalise(text: string): string {
 	return text.toLowerCase().replace(/\s+/g, " ").trim();
@@ -100,7 +102,15 @@ function proposeQuestion(unit: Unit): Contract {
 		const instructions = `Which ${unit.heading.replace(" routing", "")} should handle this request?`;
 		return { kind: "choice", instructions, labels: unit.options, input: "the request or assignment text", reference };
 	}
-	return { kind: "choice", instructions: "", labels: unit.options ?? {}, input: "", reference };
+	const proposal = unit.proposal ?? {};
+	return {
+		kind: "choice",
+		instructions: proposal.instructions ?? "",
+		labels: unit.options ?? {},
+		input: proposal.input ?? "",
+		reference,
+		proposed: PROPOSABLE.filter((field) => proposal[field]),
+	};
 }
 
 export function proposeFallback(unitClass: CrossroadsClass): string {
@@ -152,7 +162,7 @@ export function gateStatus(record: CandidateRecord): GateStatus {
 export function pilotReady(record: CandidateRecord): boolean {
 	const { question } = record;
 	const labels = Object.keys(question.labels ?? {}).length;
-	return gateStatus(record) === "pass" && labels >= MIN_LABELS && Boolean(question.instructions && question.input && question.reference);
+	return gateStatus(record) === "pass" && labels >= MIN_LABELS && !question.proposed?.length && Boolean(question.instructions && question.input && question.reference);
 }
 
 export function rankKey(record: CandidateRecord): [number, number, number, number] {
@@ -183,17 +193,35 @@ export function carryForward(records: CandidateRecord[], previous: CandidateReco
 		const matchedOnce = matches.length === 1 && records.filter((other) => siteMatches.get(other)?.includes(matches[0])).length === 1;
 		const before = byId.get(record.id) ?? (matchedOnce ? matches[0] : undefined);
 		if (!before) continue;
-		const derivedLabels = Object.keys(record.question.labels ?? {}).length ? record.question.labels : undefined;
+		const fresh = record.question;
 		for (const field of CARRIED) (record as Record<string, unknown>)[field] = before[field];
-		const humanCriteria = before.question.labels ?? {};
-		if (derivedLabels) record.question = { ...record.question, labels: Object.fromEntries(Object.entries(derivedLabels).map(([label, criterion]) => [label, criterion || humanCriteria[label] || ""])) };
+		record.question = carriedQuestion(fresh, before.question);
 		applyGates(record);
 	}
 }
 
+// Keeps the human's text; takes the fresh proposal only where the human has written or accepted none.
+function carriedQuestion(fresh: Contract, before: Contract): Contract {
+	const unaccepted = before.proposed ?? [];
+	const takesFresh = (field: ProposedField) => unaccepted.includes(field) || !before[field];
+	const derived = fresh.labels ?? {};
+	const humanCriteria = before.labels ?? {};
+	const labels = Object.keys(derived).length ? Object.fromEntries(Object.entries(derived).map(([label, criterion]) => [label, criterion || humanCriteria[label] || ""])) : before.labels;
+	return {
+		...before,
+		instructions: takesFresh("instructions") ? fresh.instructions : before.instructions,
+		input: takesFresh("input") ? fresh.input : before.input,
+		reference: takesFresh("reference") ? fresh.reference : before.reference,
+		labels,
+		proposed: PROPOSABLE.filter((field) => takesFresh(field) && fresh.proposed?.includes(field)),
+	};
+}
+
 export function humanEdited(record: CandidateRecord): boolean {
 	const { question } = record;
-	return Object.keys(record.overrides).length > 0 || !record.fallback.accepted || Boolean(question.instructions || question.input || question.reference);
+	const unaccepted = question.proposed ?? [];
+	const typed = PROPOSABLE.some((field) => !unaccepted.includes(field) && Boolean(question[field]));
+	return Object.keys(record.overrides).length > 0 || !record.fallback.accepted || typed;
 }
 
 export type RunDiff = { added: string[]; gone: CandidateRecord[]; moved: string[] };

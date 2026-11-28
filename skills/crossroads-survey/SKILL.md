@@ -56,7 +56,7 @@ bun "$crossroads/src/survey.ts" survey <target> --picks <target>/.scratch/crossr
 
 3. Read `<target>/.scratch/crossroads/<date>/report.md` and report the top 5 of "Ranked", then "Not pilot-ready", with the reason each is not pilot-ready.
 4. Decide `skip turn` for every record under "Undecided": read the code at each `Where` and work out whether a confident answer would skip a whole turn, spawn or tool call, or whether the decision sits inside a turn that runs anyway. Give the user your verdict and reason per record, set `overrides["skip turn"]` to what the user confirms, and rerun `report`.
-5. Draft the question for every record under "Not pilot-ready": read the code at each `Where`, then set `question.kind`, `question.instructions`, a one-line criterion per label and `question.input` on the record's line in `candidates.jsonl`. Set `question.reference` only when transcripts or logs hold the right answer; never invent one. Leave the question empty when the code holds no single closed pick, and list those records with the reason. Rerun `report`.
+5. Draft the question for every record under "Not pilot-ready": read the code at each `Where`, set `question.kind` and a one-line criterion per label, then check `question.instructions` and `question.input`, which the survey proposes for an LLM call; correct them if wrong, and accept each by deleting its name from `question.proposed`. Set `question.reference` only when transcripts or logs hold the right answer; never invent one. Leave the question empty when the code holds no single closed pick, and list those records with the reason. Rerun `report`.
 
 Output stays in `<target>/.scratch/crossroads/`. The survey adds `.scratch/` to the target's `.git/info/exclude` when git doesn't already ignore it; it never edits `.gitignore`.
 
@@ -66,7 +66,7 @@ Output stays in `<target>/.scratch/crossroads/`. The survey adds `.scratch/` to 
 |---|---|
 | Changed since last run | New, gone and moved record ids |
 | Ranked | Every gate passed and the decision contract is complete |
-| Not pilot-ready | Every gate passed; part of the contract is missing |
+| Not pilot-ready | Every gate passed; part of the contract is missing, or a proposed field is not accepted yet |
 | Undecided | A gate is unknown: `skip turn` has no verdict, or the fallback was rejected |
 | Rejected appendix | Any gate failed |
 
@@ -92,14 +92,14 @@ Edit the record's line in `candidates.jsonl`, then run `bun "$crossroads/src/sur
 | Field | Edit |
 |---|---|
 | `fallback.accepted` | `true` by default; `false` once a human rejects the proposed fallback |
-| `question` | `instructions`, `labels` (label → one-line criterion), `input` (what the model sees), `reference` (where the right answer comes from) |
+| `question` | `instructions` and `input` are proposed for an LLM call; accept one by deleting its name from `question.proposed`. Also `labels` (label → one-line criterion) and `reference` (where the right answer comes from) |
 | `overrides` | `{"skip turn": "pass"}` or `"fail"`; `{"<any name>": "fail"}` rejects a record for another reason, such as a security check |
 
 Never set an override or `fallback.accepted: false` yourself: ask the user.
 
 # Pilot
 
-Only for a record in "Ranked". Write `samples.jsonl`, one `{"input", "logged"}` line per real pick; for transcript-backed routing, take them from `picks.jsonl`. Then:
+Only for a record in "Ranked". Write `samples.jsonl`, one `{"input", "logged"}` line per real pick. To log picks from code, run `survey.ts picks-snippet <run-dir> <id>`, paste the printed snippet after the decision, and replace `<CHOICE>` and `<INPUT>`; its lines go to `crossroads-picks.jsonl` (set `CROSSROADS_PICKS` to change the path) with kind `decision:<id>`. Take `input` and `choice` from those lines as `logged`. For transcript-backed routing, take them from `picks.jsonl`. Then:
 
 ```sh
 bun "$crossroads/src/survey.ts" pilot <run-dir> <id> samples.jsonl
@@ -155,7 +155,8 @@ Set these in `bench/<id>/contract.json` before running the matrix:
 - The answer is followed through assignments, including as a later argument of a call (`numbers = re.findall(p, text)`), not through returns or into other functions.
 - A truthiness check on the answer (`if (result.isSpam)`) does not count as a branch: set `overrides["skip turn"]` for a boolean answer.
 - A digit answer counts as a branch only when compared with two or more distinct digits or indexed into a dict of two or more integer keys; a single threshold is not a choice.
-- A comparison on a response field named like metadata (`status`, `type`, `role`, `stop_reason`) does not count as a branch, even when that field holds the answer.
+- A whole-answer comparison with one literal that is not yes/no (`if result != "Objective not met"`) does not count as a branch when the call has no labels: set `overrides["skip turn"]` if it decides.
+- A comparison on a response field named like metadata (`status`, `type`, `role`, `stop_reason`), written as `.field` or `["field"]`, does not count as a branch, even when that field holds the answer.
 - The `security` gate reads names only: reject a security check with a neutral name through `overrides.security`.
 - Line churn is unknown for a file with uncommitted edits: commit before surveying.
 - No gate checks what the input holds: check egress yourself before a pilot sends data.
@@ -167,3 +168,4 @@ Set these in `bench/<id>/contract.json` before running the matrix:
 - Calls through a house wrapper with a positional prompt, or whose answer passes through parsing before the branch, are missed.
 - Getting undecided low takes human tracing of each remaining record; the gates alone leave a large share undecided.
 - A passing record still needs at least 30 real logged picks, at least 3 per label, before a pilot; surveyed repos rarely hold them.
+- Proposed prompts come from a literal of at least three words in the LLM call or a constant it names; a prompt built from a variable, template or concatenation gets no proposal, and `input` lists argument names only.

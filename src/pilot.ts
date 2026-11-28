@@ -1,7 +1,9 @@
+import { extname } from "node:path";
 import type { DecisionBackend } from "./backend.ts";
 import { BackendError, decidedLabel, isFallback } from "./backend.ts";
 import type { CandidateRecord } from "./records.ts";
 import { pilotReady } from "./records.ts";
+import { DECISION_PICK_PREFIX } from "./extract.ts";
 
 export type Sample = { input: string; logged?: string; human?: string; fallbackAnswer?: string };
 
@@ -76,4 +78,27 @@ async function modelLabel(record: CandidateRecord, sample: Sample, backend: Deci
 function fallbackAnswer(record: CandidateRecord, sample: Sample): string | undefined {
 	if (!record.fallback.accepted) return undefined;
 	return sample.fallbackAnswer ?? sample.logged;
+}
+
+const PYTHON_EXTENSIONS: Record<string, true> = { ".py": true };
+const TYPESCRIPT_EXTENSIONS: Record<string, true> = { ".ts": true, ".tsx": true, ".js": true, ".jsx": true, ".mjs": true };
+
+export function pickSnippet(record: CandidateRecord): string {
+	const file = record.locations[0].split(":")[0];
+	const kind = `${DECISION_PICK_PREFIX}${record.id}`;
+	const extension = extname(file);
+	if (PYTHON_EXTENSIONS[extension]) {
+		return [
+			"import json, os",
+			`with open(os.environ.get("CROSSROADS_PICKS", "crossroads-picks.jsonl"), "a") as picks:`,
+			`    picks.write(json.dumps({"kind": "${kind}", "choice": <CHOICE>, "input": <INPUT>}) + "\\n")`,
+		].join("\n");
+	}
+	if (TYPESCRIPT_EXTENSIONS[extension]) {
+		return [
+			'import { appendFileSync } from "node:fs";',
+			`appendFileSync(process.env.CROSSROADS_PICKS ?? "crossroads-picks.jsonl", JSON.stringify({ kind: "${kind}", choice: <CHOICE>, input: <INPUT> }) + "\\n");`,
+		].join("\n");
+	}
+	throw new Error(`no pick snippet for ${file}: supported extensions are .py, .ts, .tsx, .js, .jsx, .mjs`);
 }

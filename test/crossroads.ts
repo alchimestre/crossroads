@@ -9,8 +9,8 @@ import { effectiveConfidence, isFallback } from "../src/backend.ts";
 import type { BenchCase, RunResult } from "../src/bench.ts";
 import { HOLDOUT_CASES, PILOT_CASES, runCase, scoreBench, writeBench } from "../src/bench.ts";
 import { attachPicks, branchesOnAnswer, codeUnits, lineChurn, routingUnits, schemaLabels } from "../src/extract.ts";
-import { applyGates, buildRecords, carryForward, gateStatus, rank, recordId } from "../src/records.ts";
-import { runPilot } from "../src/pilot.ts";
+import { applyGates, buildRecords, carryForward, gateStatus, humanEdited, rank, recordId } from "../src/records.ts";
+import { pickSnippet, runPilot } from "../src/pilot.ts";
 
 function check(condition: unknown, label: string): void {
 	if (!condition) throw new Error(`FAIL ${label}`);
@@ -48,6 +48,7 @@ writeFileSync(join(root, "draft.ts"), "export async function draft(llm: Function
 writeFileSync(join(root, "labels.py"), 'LETTERS = ["A", "B", "C"]\n');
 writeFileSync(join(root, "grade.py"), "from labels import (\n    LETTERS,\n)\n\ndef grade(model, messages):\n    response = model.invoke(messages)\n    letter = response.content.strip()\n    if letter in LETTERS:\n        return 1\n");
 writeFileSync(join(root, "flow.py"), "CHAT_CLASS = \"chat\"\nSEARCH_CLASS = \"search\"\n\ndef classify_flow(llm, query):\n    response = llm.invoke(\n        GenerationRequest(messages=[query]),\n    )\n    content = response.text.strip().lower()\n    if CHAT_CLASS in content:\n        return False\n    if SEARCH_CLASS in content:\n        return True\n    return False\n");
+writeFileSync(join(root, "sentinel.py"), "def check(llm, page):\n    result = llm.chat(messages=[{'role': 'user', 'content': page}])\n    if result != 'Objective not met':\n        return result\n    return None\n");
 writeFileSync(join(root, "safety.py"), "def check_safe(system_prompt):\n    request = PROMPT.format(prompt=system_prompt)\n    verdict = classify(request)\n    if verdict == \"no\":\n        logger.error(f\"Unsafe prompt: {system_prompt}\")\n");
 mkdirSync(join(root, "test"));
 writeFileSync(join(root, "test", "fixture.ts"), "export function fixture(event: { prompt: string }) {\n\tif (/urgent/i.test(event.prompt)) return 'fast';\n}\n");
@@ -71,10 +72,12 @@ check(units.some((unit) => unit.class === "llm closed choice" && unit.location.s
 	check(!branchesOnAnswer(`images = ${call}\nif images:\n    pass\nif images is not None:\n    pass`, call), "a truthiness or None check on the answer is not a branch");
 	check(branchesOnAnswer(`out = ${call}\nreturn out.strip().lower() in ("yes", "y")`, call), "a membership test on the normalised answer counts as branched");
 	check(!branchesOnAnswer(`const msg = await ${call};\nif (msg.stop_reason === 'tool_use') run();`, call), "a comparison on response metadata is not a branch on the answer");
+	check(!branchesOnAnswer(`const reply = await ${call};\nif (reply["type"] === 'error') run();`, call), "a bracket-form comparison on response metadata is not a branch on the answer");
 	check(units.find((unit) => unit.location.startsWith("grade.py"))?.branchesOnAnswer === true, "a positional invoke(messages) call is extracted; a branch on a variable assigned from the answer is seen");
 	check(units.find((unit) => unit.location.startsWith("flow.py"))?.branchesOnAnswer === true, "a positional GenerationRequest call is extracted; a constant tested for membership in the answer is a branch");
 	check(Object.keys(units.find((unit) => unit.location.startsWith("flow.py"))?.options ?? {}).join() === "chat,search", "labels come from module-level constants the answer is compared with");
 	check(Object.keys(units.find((unit) => unit.location.startsWith("grade.py"))?.options ?? {}).join() === "A,B,C", "labels come from a constant imported from another module");
+	check(units.find((unit) => unit.location.startsWith("sentinel.py"))?.branchesOnAnswer === false, "a whole-answer comparison with one non-yes/no literal is a sentinel, not a branch, when the call has no labels");
 	check(!branchesOnAnswer(`const msg = await ${call};\nconst reason = msg.stop_reason;\nif (reason === 'tool_use') run();`, call), "a variable assigned from response metadata is not followed");
 	check(!branchesOnAnswer(`text = ${call}\nif "\`\`\`json" in text:\n    text = text.split("\`\`\`json")[1]`, call), "a literal searched for inside the answer is parsing, not a branch");
 	check(!units.some((unit) => unit.location.startsWith("safety.py")), "a .format(prompt=...) call and a log line mentioning a prompt are not LLM calls");
@@ -187,6 +190,31 @@ check(split.every((record) => !Object.keys(record.overrides).length), "an overri
 	const [blind, known] = [unscored, scored].map((outcome) => (typeof outcome.result === "object" ? outcome.result : {}));
 	check(blind.agreement === null && blind.unscoredFallbacks === 1 && blind.maxAgreement === 1 && blind.passed === false, "a fallback with no logged or fallback answer leaves agreement unmeasured and blocks a pass");
 	check(known.agreement === 1 && known.passed === true, "the same pilot passes once the fallback answer is known");
+}
+
+// --- proposals and pick snippets ----------------------------------------------
+{
+	const classify = records.find((record) => record.locations[0].startsWith("classify.py"))!;
+	check(classify.question.instructions.includes("Answer yes or no") && classify.question.proposed?.includes("instructions"), "an LLM call proposes its prompt from the code");
+	check(!humanEdited(classify), "an unaccepted proposal is not a human edit");
+	const stale = { ...classify, question: { ...classify.question, instructions: "old proposal" } };
+	const refreshed = buildRecords(units, () => CHURN);
+	carryForward(refreshed, [stale]);
+	check(refreshed.find((record) => record.id === classify.id)!.question.instructions === classify.question.instructions, "an unaccepted proposal follows fresh extraction");
+	const accepted = { ...classify, question: { ...classify.question, instructions: "Reply yes or no", proposed: [] } };
+	const kept = buildRecords(units, () => CHURN);
+	carryForward(kept, [accepted]);
+	check(kept.find((record) => record.id === classify.id)!.question.instructions === "Reply yes or no" && humanEdited(accepted), "a human-written prompt carries forward and counts as an edit");
+	check(attachPicks([], [{ kind: "decision:x", choice: "a" }]).length === 0, "decision picks do not become routing catalogs");
+	check(pickSnippet(classify).includes(`"kind": "decision:${classify.id}"`), "a Python call site logs its pick under the decision kind");
+	check(pickSnippet(triageRecord).includes(`kind: "decision:${triageRecord.id}"`), "a TypeScript call site logs its pick under the decision kind");
+	let refused = false;
+	try {
+		pickSnippet({ ...classify, locations: ["notes.md:1"] });
+	} catch {
+		refused = true;
+	}
+	check(refused, "a file type without a logger gets no snippet");
 }
 
 // --- benchmark pass bars ------------------------------------------------------

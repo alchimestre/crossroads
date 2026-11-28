@@ -9,7 +9,7 @@ import { readJsonl, runCase, scoreBenchDir, writeBench } from "./bench.ts";
 import type { CallGraph, Pick } from "./extract.ts";
 import { attachPicks, codeUnits, lineChurn, routingUnits } from "./extract.ts";
 import type { Sample } from "./pilot.ts";
-import { runPilot } from "./pilot.ts";
+import { pickSnippet, runPilot } from "./pilot.ts";
 import type { CandidateRecord, RunDiff } from "./records.ts";
 import { applyGates, buildRecords, carryForward, diffRuns, gateStatus, humanEdited, rank } from "./records.ts";
 import { renderReport } from "./report.ts";
@@ -20,6 +20,7 @@ const USAGE = `usage:
   survey <target-repo> [--picks picks.jsonl] [--graph graph.json]   extract, gate, rank; builds a graphify call graph unless --graph is given
   report <run-dir>                             re-apply human edits in candidates.jsonl and regenerate report.md
   pilot <run-dir> <id> <samples.jsonl>         pilot one pilot-ready record
+  picks-snippet <run-dir> <id>                 print the pick-logging snippet for a record's call site
   bench <run-dir> <id> <cases.jsonl>           write bench/<id>/ for a record that passed its pilot
   bench-run <bench-dir> <model|current> <case-id> <rep 1-5>
   bench-score <bench-dir> <results.jsonl>`;
@@ -29,6 +30,7 @@ const commands: Record<string, (args: string[]) => Promise<void> | void> = {
 	survey,
 	report: (args) => saveRun(args[0], loadRecords(args[0]), null),
 	pilot,
+	"picks-snippet": ([runDir, id]) => console.log(pickSnippet(findRecord(loadRecords(runDir), id))),
 	bench,
 	"bench-run": async ([dir, decider, caseId, rep]) => console.log(JSON.stringify(await runCase(dir, decider, caseId, Number(rep), jevBackend()))),
 	"bench-score": ([dir, results]) => console.log(JSON.stringify(scoreBenchDir(dir, results), null, 2)),

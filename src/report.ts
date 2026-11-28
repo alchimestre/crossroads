@@ -48,6 +48,7 @@ function renderRecord(record: CandidateRecord, position: number): string[] {
 		`- Gates: ${gates}`,
 		...failed.map(([name, gate]) => `  - ${name}: ${gate.reason}`),
 		`- Fallback: ${record.fallback.proposal} (${record.fallback.accepted ? "accepted" : "not accepted"})`,
+		...(record.question.proposed?.length ? [`- Proposed, not accepted: ${record.question.proposed.join(", ")}`] : []),
 		`- Pilot: ${pilot}`,
 		`- Excerpt: ${record.excerpt.replace(/\s+/g, " ").slice(0, EXCERPT_CHARS)}`,
 		"",
