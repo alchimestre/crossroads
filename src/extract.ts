@@ -24,6 +24,7 @@ const IGNORED = /(^|\/)(node_modules|\.git|\.scratch|dist|build|vendor|forks)\//
 const TEST_FILE = /\/(tests?|__tests__|spec|fixtures)\/|\.(test|spec)\.[jt]sx?$|\/test_[^/]*\.py$|_test\.py$|\/conftest\.py$/;
 const MIN_CONDITION_ITEMS = 2;
 const SAMPLES_PER_KIND = 5;
+const MIN_SCALE_VALUES = 2;
 
 export function listFiles(root: string, pattern: string): string[] {
 	return globSync(pattern, { cwd: root }).filter((path) => !IGNORED.test(`/${path}`)).sort();
@@ -202,7 +203,8 @@ function llmCallUnit(root: string, matches: Match[], m: Match): Unit {
 	const branches = answerBranches(scope, m.text);
 	unit.branchesOnAnswer = branches.length > 0;
 	const schema = schemaLabels(scope, m.text);
-	const labels = schema.length >= MIN_CONDITION_ITEMS ? schema : [...new Set(constantLabels(root, m.file, branches))];
+	const digits = branches.flatMap((branch) => branch.match(TRAILING_DIGIT)?.slice(1) ?? []);
+	const labels = schema.length >= MIN_CONDITION_ITEMS ? schema : [...new Set([...constantLabels(root, m.file, branches), ...digits])];
 	if (labels.length >= MIN_CONDITION_ITEMS) unit.options = Object.fromEntries(labels.map((label) => [label, ""]));
 	return unit;
 }
@@ -226,6 +228,7 @@ export function schemaLabels(scope: string, call: string): string[] {
 
 const CONSTANT_NAME = /\b[A-Z][A-Z0-9_]+\b/g;
 const PYTHON_IMPORT = /^from\s+([\w.]+)\s+import\s+(\([^)]*\)|.*)$/gm;
+const TRAILING_DIGIT = /(?<![\w.])([0-9])$/;
 
 // Labels from the upper-case constants the code compares the answer with, read where their module defines them.
 // shortcut: follows one Python `from x import NAME` by walking up from the file; TS imports and re-exports are missed, add them when they cost labels.
@@ -260,7 +263,7 @@ const RESPONSE_METADATA = /\.(stop_reason|stopReason|finish_reason|finishReason|
 
 // A branch is a comparison of the answer with a literal, a membership test, or a switch/match on it; a truthiness or None check is not,
 // nor is a test of response metadata such as stop_reason, which says how the call ended, not what it answered.
-// shortcut: follows the variable the call is assigned to, by name, inside the enclosing function; an answer returned raw or passed on is not seen, trace data flow when recall matters.
+// shortcut: follows the variable the call is assigned to through calls that take the answer as an argument, inside the enclosing function; an answer returned raw or passed on is not seen, trace data flow when recall matters.
 export function branchesOnAnswer(scope: string, call: string): boolean {
 	return answerBranches(scope, call).length > 0;
 }
@@ -274,15 +277,27 @@ function answerBranches(scope: string, call: string): string[] {
 	const afterCall = scope.slice(callStart + call.length);
 	const names = [name];
 	for (let found = true; found; ) {
-		const aliasOfAnswer = new RegExp(`\\b(\\w+)\\s*(?::[^=\\n]+)?=\\s*(?:[\\w.]+\\()*\\b(?:${names.join("|")})\\b${ANSWER_PATH}\\)*\\s*;?\\s*$`, "gm");
+		const aliasOfAnswer = new RegExp(`\\b(\\w+)\\s*(?::[^=\\n]+)?=\\s*(?:[\\w.]+\\()*(?:[^\\n=()]*,\\s*)?\\b(?:${names.join("|")})\\b${ANSWER_PATH}\\)*\\s*;?\\s*$`, "gm");
 		const fresh = [...afterCall.matchAll(aliasOfAnswer)].filter((alias) => !RESPONSE_METADATA.test(alias[0])).map((alias) => alias[1]).filter((alias) => !names.includes(alias));
 		names.push(...fresh);
 		found = fresh.length > 0;
 	}
 	const answer = `\\b(?:${names.join("|")})\\b${ANSWER_PATH}`;
-	const branchOnName = new RegExp(`${answer}\\s*[=!]==?\\s*${LITERAL}|${answer}\\s+(?:not\\s+)?in\\s*(?:[[({]|[A-Z_]{2,})|\\b[A-Z_]{2,}\\s+(?:not\\s+)?in\\s+${answer}|\\b(?:switch|match)\\s*\\(?\\s*${answer}`, "g");
+	const literalBranch = new RegExp(`${answer}\\s*[=!]==?\\s*${LITERAL}|${answer}\\s+(?:not\\s+)?in\\s*(?:[[({]|[A-Z_]{2,})|\\b[A-Z_]{2,}\\s+(?:not\\s+)?in\\s+${answer}|\\b(?:switch|match)\\s*\\(?\\s*${answer}`, "g");
 	const typeChecks = new RegExp(`\\btypeof\\s+$`);
-	return [...afterCall.matchAll(branchOnName)].filter((branch) => !typeChecks.test(afterCall.slice(0, branch.index))).map((branch) => branch[0]).filter((branch) => !RESPONSE_METADATA.test(branch));
+	const literal = [...afterCall.matchAll(literalBranch)].filter((branch) => !typeChecks.test(afterCall.slice(0, branch.index))).map((branch) => branch[0]);
+	const scale = [...afterCall.matchAll(new RegExp(`${answer}\\s*[=!]==?\\s*([0-9])(?![\\w.])`, "g"))];
+	const numeric = new Set(scale.map((comparison) => comparison[1])).size >= MIN_SCALE_VALUES ? scale.map((comparison) => comparison[0]) : [];
+	const mappings = [...afterCall.matchAll(new RegExp(`(\\w+)(?:\\.get\\(|\\[)\\s*${answer}`, "g"))].filter((mapping) => isIntKeyedMapping(scope, mapping[1])).map((mapping) => mapping[0]);
+	return [...literal, ...numeric, ...mappings].filter((branch) => !RESPONSE_METADATA.test(branch));
+}
+
+const INT_KEY = /(?:^|[\s,{])[0-9]\s*:/g;
+
+// Two or more integer keys in a dict this scope defines make a closed numeric scale the answer can index.
+function isIntKeyedMapping(scope: string, name: string): boolean {
+	const body = scope.match(new RegExp(`\\b${name}\\s*(?::[^=\\n]+)?=\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+	return (body.match(INT_KEY) ?? []).length >= MIN_SCALE_VALUES;
 }
 
 // Commits that changed the unit's lines, the creating commit included; null outside git, for lines git cannot trace,

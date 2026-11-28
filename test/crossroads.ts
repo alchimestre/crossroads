@@ -136,6 +136,8 @@ const [exactCheck, prefixCheck, errorCheck, wordSearch] = buildRecords([
 ]);
 check([exactCheck, prefixCheck, errorCheck].every((record) => record.gates["judges text"].status === "fail") && wordSearch.gates["judges text"].status === "pass", "typeof, prefix and error-message checks fail the judges-text gate; a case-insensitive word search passes it");
 check(!branchesOnAnswer(`const response = await ${"llm({ prompt: p })"};\nif (response.choices.length === 0) throw new Error();`, "llm({ prompt: p })"), "an empty-response length check is not a branch on the answer");
+check(branchesOnAnswer(`n = ${"llm({ prompt: p })"};\nif n == 0:\n    a()\nelif n == 1:\n    b()`, "llm({ prompt: p })"), "two distinct digits the answer is compared with form a numeric scale");
+check(branchesOnAnswer(`response = llm.invoke(prompt)\nnumbers = re.findall(r"[0-3]", response.text)\nsituation = int(numbers[-1])\nkinds = {0: "none", 1: "main", 2: "adjacent"}\nreturn kinds.get(situation, "main")`, "llm.invoke(prompt)"), "an answer parsed from a call argument and used as a key of an int-keyed dict is a branch");
 const triageRecord = records.find((record) => record.locations[0].startsWith("triage.ts"))!;
 const routingRecord = records.find((record) => record.heading === "agent routing")!;
 check(Object.keys(triageRecord.gates)[0] === "skip turn" && gateStatus(triageRecord) === "pass", "skip turn is the first gate; an LLM call whose answer the code branches on passes it, with the fallback accepted by default");

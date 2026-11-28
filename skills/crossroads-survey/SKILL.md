@@ -72,7 +72,7 @@ Output stays in `<target>/.scratch/crossroads/`. The survey adds `.scratch/` to 
 
 | Gate | Pass | Otherwise |
 |---|---|---|
-| `skip turn` | An LLM call in code whose answer the code compares with a literal, tests for membership or switches on: a confident answer skips the call and takes that branch | Unknown for any other LLM call, a routing catalog or a code branch, until `overrides["skip turn"]` is set |
+| `skip turn` | An LLM call in code whose answer the code compares with a literal or with two or more distinct digits, switches on, or indexes a dict of integer keys: a confident answer skips the call and takes that branch | Unknown for any other LLM call, a routing catalog or a code branch, until `overrides["skip turn"]` is set |
 | `security` | No security term in the path, function signature or call | Fail on a term such as `auth`, `guard`, `inject`, `permission`, `secret` |
 | `fallback` | `fallback.accepted` is `true` | Unknown when `fallback.accepted` is `false` |
 | `judges text` (code branches only) | The condition searches text case-insensitively for a word (`/refund/i.test(text)`, `"stopped" in msg.lower()`) | Fail on `typeof`, exact equality, prefix or suffix checks, anchored patterns, membership in a list of codes, and searches in error messages |
@@ -150,11 +150,11 @@ Set these in `bench/<id>/contract.json` before running the matrix:
 - Transcript picks use today's routing catalog, not the one live at each pick.
 - Code extraction covers Python and TypeScript only.
 - Schema labels and the branch-on-answer test read the enclosing function only: a module-level schema or an answer passed to another function is missed.
-- Labels also come from upper-case constants the answer is compared with, defined in the same file or imported by one Python `from x import NAME`; TS imports are not followed.
 - A call with a positional prompt is extracted only as `.invoke(messages)`, `.invoke(prompt)` or `.invoke(<name>Request…)`; other calls need a `messages`, `prompt` or `system` keyword.
 - Call sites merge only when they share a first line, an enclosing function and the branch-on-answer result; record ids change when a call moves to a renamed function.
-- The answer is followed through one assignment (`text = response.content.strip()`), not further.
+- The answer is followed through assignments, including as a later argument of a call (`numbers = re.findall(p, text)`), not through returns or into other functions.
 - A truthiness check on the answer (`if (result.isSpam)`) does not count as a branch: set `overrides["skip turn"]` for a boolean answer.
+- A digit answer counts as a branch only when compared with two or more distinct digits or indexed into a dict of two or more integer keys; a single threshold is not a choice.
 - A comparison on a response field named like metadata (`status`, `type`, `role`, `stop_reason`) does not count as a branch, even when that field holds the answer.
 - The `security` gate reads names only: reject a security check with a neutral name through `overrides.security`.
 - Line churn is unknown for a file with uncommitted edits: commit before surveying.
