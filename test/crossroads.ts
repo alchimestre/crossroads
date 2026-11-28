@@ -79,7 +79,6 @@ check(units.some((unit) => unit.class === "llm closed choice" && unit.location.s
 	check(!branchesOnAnswer(`text = ${call}\nif "\`\`\`json" in text:\n    text = text.split("\`\`\`json")[1]`, call), "a literal searched for inside the answer is parsing, not a branch");
 	check(!units.some((unit) => unit.location.startsWith("safety.py")), "a .format(prompt=...) call and a log line mentioning a prompt are not LLM calls");
 	check(branchesOnAnswer(`raw = ${call}\nresponse = json.loads(clean_json(raw.text))\nok = response["decision"] == "Yes"`, call), "an answer parsed through json.loads is followed to its branch");
-	check(!branchesOnAnswer(`reply = ${call}\nif reply["type"] == "done":\n    return`, call), "a bracketed type field is response metadata, not a branch on the answer");
 	const wrapperRoot = mkdtempSync(join(tmpdir(), "crossroads-graph-"));
 	writeFileSync(join(wrapperRoot, "wrap.py"), "def ask(prompt):\n    return client.invoke(messages=[prompt])\n\ndef notify(text):\n    raw = ask(text)\n    response = json.loads(raw)\n    if response[\"decision\"] == \"Yes\":\n        return True\n    return False\n\ndef title(text):\n    return ask(text)\n");
 	const graph = { nodes: [{ id: "ask", label: "ask()", source_file: "wrap.py", source_location: "L1" }, { id: "notify", label: "notify()", source_file: "wrap.py", source_location: "L4" }, { id: "title", label: "title()", source_file: "wrap.py", source_location: "L11" }], links: [{ source: "notify", target: "ask", relation: "calls" }, { source: "title", target: "ask", relation: "calls" }] };

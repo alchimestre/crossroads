@@ -255,7 +255,7 @@ function importedDefinition(root: string, file: string, source: string, name: st
 const ASSIGNED_NAME = /(?:(\w+)|\{\s*(\w+)[^}]*\})\s*(?::[^=\n]+)?=\s*(?:await\s+)?$/;
 const ANSWER_PATH = String.raw`(?:\??\.\w+(?:\(\))?|\[[^\]\n]*\])*`;
 const LITERAL = String.raw`(?:["'\`\d]|(?:true|false|True|False)\b)`;
-const RESPONSE_METADATA = /(?:\.|\[["'])(stop_reason|stopReason|finish_reason|finishReason|status|status_code|statusCode|role|type|model|usage|length)\b/;
+const RESPONSE_METADATA = /\.(stop_reason|stopReason|finish_reason|finishReason|status|status_code|statusCode|role|type|model|usage|length)\b/;
 
 // A branch is a comparison of the answer with a literal, a membership test, or a switch/match on it; a truthiness or None check is not,
 // nor is a test of response metadata such as stop_reason, which says how the call ended, not what it answered.

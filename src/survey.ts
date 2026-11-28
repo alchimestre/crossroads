@@ -16,7 +16,7 @@ import { renderReport } from "./report.ts";
 
 const RUNS_DIR = join(".scratch", "crossroads");
 const USAGE = `usage:
-  survey <target-repo> [--picks picks.jsonl] [--graph graph.json]   extract, gate, rank; --graph: graphify call graph built at <target-repo>
+  survey <target-repo> [--picks picks.jsonl] [--graph graph.json]   extract, gate, rank; builds a graphify call graph unless --graph is given
   report <run-dir>                             re-apply human edits in candidates.jsonl and regenerate report.md
   pilot <run-dir> <id> <samples.jsonl>         pilot one pilot-ready record
   bench <run-dir> <id> <cases.jsonl>           write bench/<id>/ for a record that passed its pilot
@@ -45,8 +45,7 @@ async function survey(args: string[]): Promise<void> {
 	const picks = picksPath ? readJsonl<Pick>(picksPath) : [];
 	// Machine-wide agent and skill catalogs are routing decisions of this harness, not of the target; only transcript picks can decide them.
 	const catalogs = picks.length ? routingUnits(target, installedAgentDirs(target), installedSkills(target)) : routingUnits(target);
-	const graphPath = flag(args, "--graph");
-	const graph = graphPath ? (JSON.parse(readFileSync(graphPath, "utf8")) as CallGraph) : undefined;
+	const graph = loadGraph(flag(args, "--graph") ?? buildGraph(target));
 	const units = attachPicks([...catalogs, ...codeUnits(target, graph)], picks);
 	const runsRoot = join(target, RUNS_DIR);
 	const runDir = join(runsRoot, new Date().toISOString().slice(0, 10));
@@ -60,6 +59,19 @@ async function survey(args: string[]): Promise<void> {
 	const summary = `${units.length} units extracted from ${target}; ${records.length} records.`;
 	saveRun(runDir, records, previousDir ? diffRuns(records, previous) : null, summary);
 	console.log(`${summary}\n${join(runDir, "report.md")}`);
+}
+
+// Code-only graphify build (no LLM), written under the runs dir so the target tree stays clean; paths are relative to the target.
+function buildGraph(target: string): string | undefined {
+	const out = join(target, RUNS_DIR, "graph");
+	const build = spawnSync("graphify", ["update", ".", "--no-cluster"], { cwd: target, encoding: "utf8", env: { ...process.env, GRAPHIFY_OUT: out } });
+	if (build.status === 0) return join(out, "graph.json");
+	console.error(`call graph skipped: graphify update failed (${build.error?.message ?? build.stderr.trim().split("\n").at(-1)}); wrapper callers are not followed`);
+	return undefined;
+}
+
+function loadGraph(path: string | undefined): CallGraph | undefined {
+	return path && existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as CallGraph) : undefined;
 }
 
 function saveRun(runDir: string, records: CandidateRecord[], diff: RunDiff | null, summary = `${records.length} records.`): void {
