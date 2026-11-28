@@ -48,6 +48,7 @@ writeFileSync(join(root, "draft.ts"), "export async function draft(llm: Function
 writeFileSync(join(root, "labels.py"), 'LETTERS = ["A", "B", "C"]\n');
 writeFileSync(join(root, "grade.py"), "from labels import (\n    LETTERS,\n)\n\ndef grade(model, messages):\n    response = model.invoke(messages)\n    letter = response.content.strip()\n    if letter in LETTERS:\n        return 1\n");
 writeFileSync(join(root, "flow.py"), "CHAT_CLASS = \"chat\"\nSEARCH_CLASS = \"search\"\n\ndef classify_flow(llm, query):\n    response = llm.invoke(\n        GenerationRequest(messages=[query]),\n    )\n    content = response.text.strip().lower()\n    if CHAT_CLASS in content:\n        return False\n    if SEARCH_CLASS in content:\n        return True\n    return False\n");
+writeFileSync(join(root, "safety.py"), "def check_safe(system_prompt):\n    request = PROMPT.format(prompt=system_prompt)\n    verdict = classify(request)\n    if verdict == \"no\":\n        logger.error(f\"Unsafe prompt: {system_prompt}\")\n");
 mkdirSync(join(root, "test"));
 writeFileSync(join(root, "test", "fixture.ts"), "export function fixture(event: { prompt: string }) {\n\tif (/urgent/i.test(event.prompt)) return 'fast';\n}\n");
 
@@ -76,6 +77,7 @@ check(units.some((unit) => unit.class === "llm closed choice" && unit.location.s
 	check(Object.keys(units.find((unit) => unit.location.startsWith("grade.py"))?.options ?? {}).join() === "A,B,C", "labels come from a constant imported from another module");
 	check(!branchesOnAnswer(`const msg = await ${call};\nconst reason = msg.stop_reason;\nif (reason === 'tool_use') run();`, call), "a variable assigned from response metadata is not followed");
 	check(!branchesOnAnswer(`text = ${call}\nif "\`\`\`json" in text:\n    text = text.split("\`\`\`json")[1]`, call), "a literal searched for inside the answer is parsing, not a branch");
+	check(!units.some((unit) => unit.location.startsWith("safety.py")), "a .format(prompt=...) call and a log line mentioning a prompt are not LLM calls");
 	const repo = mkdtempSync(join(tmpdir(), "crossroads-churn-"));
 	const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: repo });
 	git("init", "-q");

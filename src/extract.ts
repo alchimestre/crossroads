@@ -93,6 +93,7 @@ const JUDGING_TEST = /\.test\(|re\.(search|match|fullmatch)\(|\.match\(|\.includ
 const CLOSED_ANSWER = /response_format|json_schema|z\.enum|Literal\[|generateObject|tool_choice|yes or no|one of:|respond with only|classify|[=!]==?\s*["'](yes|no|true|false)["']/i;
 const PROMPT_ARGUMENT = /\b(messages|prompt|system)\s*[:=]|^[\w.]+\.a?invoke\(\s*(?:messages|prompt|\w*[Rr]equest)\b/;
 const HARNESS_PATH = /^(extensions|hooks)\//;
+const STRING_FORMAT = /^[^(]*\.format\(/;
 
 const LANGUAGES = [
 	{ name: "TypeScript", glob: "**/*.{ts,tsx,mts,cts,js,mjs}", branch: ["if_statement", "ternary_expression", "switch_statement"], call: "call_expression", fn: ["function_declaration", "arrow_function", "method_definition", "function_expression"] },
@@ -145,7 +146,7 @@ function branchUnits(matches: Match[]): Unit[] {
 
 function llmCallUnits(root: string, matches: Match[]): Unit[] {
 	return matches
-		.filter((m) => m.ruleId === "call" && PROMPT_ARGUMENT.test(m.text))
+		.filter((m) => m.ruleId === "call" && !STRING_FORMAT.test(m.text) && PROMPT_ARGUMENT.test(m.text.replace(QUOTED, '""')))
 		.filter((m) => CLOSED_ANSWER.test(scopeText(matches, m)) || branchesOnAnswer(scopeText(matches, m), m.text))
 		.filter((m, index, calls) => !calls.some((outer, j) => j !== index && outer.file === m.file && outer.text.length > m.text.length && outer.text.includes(m.text)))
 		.map((m) => llmCallUnit(root, matches, m));
