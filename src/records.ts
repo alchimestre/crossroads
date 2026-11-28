@@ -154,13 +154,16 @@ export function rank(records: CandidateRecord[]): CandidateRecord[] {
 
 const CARRIED = ["question", "fallback", "overrides", "pilot", "benchmark"] as const;
 
-// Human-owned fields follow the id from the previous run, or a record with the same excerpt at one of the same locations
-// when the id changed because the identity rule did. Labels derived from a routing catalog stay fresh.
+// Human-owned fields follow the id from the previous run. When the id changed because the identity rule did, they follow
+// the one previous record of the same class sharing a location and excerpt, only if neither side was split or merged:
+// a split would spread one human verdict onto calls it was never given for. Labels derived from a routing catalog stay fresh.
 export function carryForward(records: CandidateRecord[], previous: CandidateRecord[]): void {
 	const byId = new Map(previous.map((record) => [record.id, record]));
-	const bySite = new Map(previous.flatMap((record) => record.locations.map((location) => [`${location}\n${record.excerpt}`, record] as const)));
+	const siteMatches = new Map(records.map((record) => [record, previous.filter((before) => before.class === record.class && before.source === record.source && before.excerpt === record.excerpt && before.locations.some((location) => record.locations.includes(location)))]));
 	for (const record of records) {
-		const before = byId.get(record.id) ?? record.locations.map((location) => bySite.get(`${location}\n${record.excerpt}`)).find(Boolean);
+		const matches = siteMatches.get(record) ?? [];
+		const matchedOnce = matches.length === 1 && records.filter((other) => siteMatches.get(other)?.includes(matches[0])).length === 1;
+		const before = byId.get(record.id) ?? (matchedOnce ? matches[0] : undefined);
 		if (!before) continue;
 		const derivedLabels = Object.keys(record.question.labels ?? {}).length ? record.question.labels : undefined;
 		for (const field of CARRIED) (record as Record<string, unknown>)[field] = before[field];

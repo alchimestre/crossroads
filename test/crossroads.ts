@@ -141,6 +141,10 @@ check(gateStatus(next.find((record) => record.id === routingRecord.id)!) === "fa
 const renamed = buildRecords(units).map((record) => ({ ...record, id: `renamed-${record.id}` }));
 carryForward(renamed, records);
 check(gateStatus(renamed.find((record) => record.locations[0] === triageRecord.locations[0])!) === "unknown", "human fields carry forward by location and excerpt when the id changed");
+const renamedTriage = renamed.find((record) => record.locations[0] === triageRecord.locations[0])!;
+const split = [{ ...renamedTriage, id: "split-a", overrides: {} }, { ...renamedTriage, id: "split-b", overrides: {}, locations: [triageRecord.locations[0], "other.ts:9"] }];
+carryForward(split, [{ ...triageRecord, overrides: { "skip turn": "fail" } }]);
+check(split.every((record) => !Object.keys(record.overrides).length), "an override does not carry when the previous record matches more than one new record");
 {
 	const catalogRecord = (labels: Record<string, string>) => ({ ...routingRecord, overrides: { "skip turn": "pass" as const }, question: { kind: "choice" as const, instructions: "pick", labels, input: "text", reference: "logs" } });
 	const fresh = [catalogRecord({ a: "", scout: "" })];
