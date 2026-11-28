@@ -180,8 +180,10 @@ export function schemaLabels(scope: string, call: string): string[] {
 const ASSIGNED_NAME = /(?:(\w+)|\{\s*(\w+)[^}]*\})\s*(?::[^=\n]+)?=\s*(?:await\s+)?$/;
 const ANSWER_PATH = String.raw`(?:\??\.\w+(?:\(\))?|\[[^\]\n]*\])*`;
 const LITERAL = String.raw`(?:["'\`\d]|(?:true|false|True|False)\b)`;
+const RESPONSE_METADATA = /\.(stop_reason|stopReason|finish_reason|finishReason|status|status_code|statusCode|role|type|model|usage)\b/;
 
-// A branch is a comparison of the answer with a literal, a membership test, or a switch/match on it; a truthiness or None check is not.
+// A branch is a comparison of the answer with a literal, a membership test, or a switch/match on it; a truthiness or None check is not,
+// nor is a test of response metadata such as stop_reason, which says how the call ended, not what it answered.
 // shortcut: follows the variable the call is assigned to, by name, inside the enclosing function; an answer returned raw or passed on is not seen, trace data flow when recall matters.
 export function branchesOnAnswer(scope: string, call: string): boolean {
 	const callStart = scope.indexOf(call);
@@ -191,8 +193,8 @@ export function branchesOnAnswer(scope: string, call: string): boolean {
 	if (!name) return false;
 	const afterCall = scope.slice(callStart + call.length);
 	const answer = `\\b${name}\\b${ANSWER_PATH}`;
-	const branchOnName = new RegExp(`${answer}\\s*[=!]==?\\s*${LITERAL}|${answer}\\s+(?:not\\s+)?in\\s*[[({]|\\b(?:switch|match)\\s*\\(?\\s*${answer}`);
-	return branchOnName.test(afterCall);
+	const branchOnName = new RegExp(`${answer}\\s*[=!]==?\\s*${LITERAL}|${answer}\\s+(?:not\\s+)?in\\s*[[({]|\\b(?:switch|match)\\s*\\(?\\s*${answer}`, "g");
+	return [...afterCall.matchAll(branchOnName)].some((branch) => !RESPONSE_METADATA.test(branch[0]));
 }
 
 // Commits that changed the unit's lines, the creating commit included; null outside git, for lines git cannot trace,

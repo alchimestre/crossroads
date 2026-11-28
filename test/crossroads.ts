@@ -66,6 +66,7 @@ check(units.some((unit) => unit.class === "llm closed choice" && unit.location.s
 	check(!branchesOnAnswer(`const reply = await ${call};\nreturn reply;`, call), "an answer returned raw is not a branch");
 	check(!branchesOnAnswer(`images = ${call}\nif images:\n    pass\nif images is not None:\n    pass`, call), "a truthiness or None check on the answer is not a branch");
 	check(branchesOnAnswer(`out = ${call}\nreturn out.strip().lower() in ("yes", "y")`, call), "a membership test on the normalised answer counts as branched");
+	check(!branchesOnAnswer(`const msg = await ${call};\nif (msg.stop_reason === 'tool_use') run();`, call), "a comparison on response metadata is not a branch on the answer");
 	const repo = mkdtempSync(join(tmpdir(), "crossroads-churn-"));
 	const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: repo });
 	git("init", "-q");

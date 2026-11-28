@@ -146,6 +146,7 @@ Set these in `bench/<id>/contract.json` before running the matrix:
 - Code extraction covers Python and TypeScript only.
 - Schema labels and the branch-on-answer test read the enclosing function only: a module-level schema or an answer passed to another function is missed.
 - A truthiness check on the answer (`if (result.isSpam)`) does not count as a branch: set `overrides["skip turn"]` for a boolean answer.
+- A comparison on a response field named like metadata (`status`, `type`, `role`, `stop_reason`) does not count as a branch, even when that field holds the answer.
 - The `security` gate reads names only: reject a security check with a neutral name through `overrides.security`.
 - Line churn is unknown for a file with uncommitted edits: commit before surveying.
 - No gate checks what the input holds: check egress yourself before a pilot sends data.
