@@ -9,7 +9,7 @@ import { effectiveConfidence, isFallback } from "../src/backend.ts";
 import type { BenchCase, RunResult } from "../src/bench.ts";
 import { HOLDOUT_CASES, PILOT_CASES, runCase, scoreBench, writeBench } from "../src/bench.ts";
 import { attachPicks, branchesOnAnswer, cleanCommit, codeUnits, lineChurn, parseGraphGaps, routingUnits, schemaLabels } from "../src/extract.ts";
-import { applyGates, buildRecords, carryForward, gateStatus, humanEdited, rank, readVerdicts, recordId, writeVerdicts } from "../src/records.ts";
+import { applyGates, buildRecords, carryForward, gateStatus, humanEdited, rank, readVerdicts, recordId, VERDICTS_FILE, writeVerdicts } from "../src/records.ts";
 import { pickSnippet, runPilot } from "../src/pilot.ts";
 
 function check(condition: unknown, label: string): void {
@@ -352,5 +352,7 @@ function fullMatrix(cases: BenchCase[], make: (decider: RunResult["decider"], i:
 	check(fresh.find((record) => record.id === edited.id)!.overrides["skip turn"] === "fail", "an override in the verdicts file survives a fresh survey with no .scratch");
 	writeVerdicts(target, [untouched]);
 	check(readVerdicts(target).some((record) => record.id === edited.id), "a verdict whose record is absent from a run is kept");
+	writeVerdicts(target, [{ ...edited, overrides: { "skip turn": "fail" }, occurrences: { count: 1, samples: [{ kind: "skill", choice: "x", input: "private request", session: "s1", callId: "c1" }] } }]);
+	check(!readFileSync(join(target, VERDICTS_FILE), "utf8").includes("private request") && readVerdicts(target)[0].overrides["skip turn"] === "fail", "the verdicts file keeps the override but drops transcript samples");
 	rmSync(target, { recursive: true, force: true });
 }
