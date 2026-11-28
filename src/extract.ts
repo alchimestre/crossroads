@@ -230,7 +230,7 @@ function answerBranches(scope: string, call: string): string[] {
 	const aliasOfAnswer = new RegExp(`\\b(\\w+)\\s*=\\s*${name}\\b${ANSWER_PATH}\\s*;?\\s*$`, "gm");
 	const aliases = [...afterCall.matchAll(aliasOfAnswer)].filter((alias) => !RESPONSE_METADATA.test(alias[0])).map((alias) => alias[1]);
 	const answer = `\\b(?:${[name, ...aliases].join("|")})\\b${ANSWER_PATH}`;
-	const branchOnName = new RegExp(`${answer}\\s*[=!]==?\\s*${LITERAL}|${answer}\\s+(?:not\\s+)?in\\s*(?:[[({]|[A-Z_]{2,})|(?:\\b[A-Z_]{2,}|["'][^"'\\n]*["'])\\s+(?:not\\s+)?in\\s+${answer}|\\b(?:switch|match)\\s*\\(?\\s*${answer}`, "g");
+	const branchOnName = new RegExp(`${answer}\\s*[=!]==?\\s*${LITERAL}|${answer}\\s+(?:not\\s+)?in\\s*(?:[[({]|[A-Z_]{2,})|\\b[A-Z_]{2,}\\s+(?:not\\s+)?in\\s+${answer}|\\b(?:switch|match)\\s*\\(?\\s*${answer}`, "g");
 	return [...afterCall.matchAll(branchOnName)].map((branch) => branch[0]).filter((branch) => !RESPONSE_METADATA.test(branch));
 }
 

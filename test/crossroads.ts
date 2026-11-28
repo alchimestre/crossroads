@@ -75,6 +75,7 @@ check(units.some((unit) => unit.class === "llm closed choice" && unit.location.s
 	check(Object.keys(units.find((unit) => unit.location.startsWith("flow.py"))?.options ?? {}).join() === "chat,search", "labels come from module-level constants the answer is compared with");
 	check(Object.keys(units.find((unit) => unit.location.startsWith("grade.py"))?.options ?? {}).join() === "A,B,C", "labels come from a constant imported from another module");
 	check(!branchesOnAnswer(`const msg = await ${call};\nconst reason = msg.stop_reason;\nif (reason === 'tool_use') run();`, call), "a variable assigned from response metadata is not followed");
+	check(!branchesOnAnswer(`text = ${call}\nif "\`\`\`json" in text:\n    text = text.split("\`\`\`json")[1]`, call), "a literal searched for inside the answer is parsing, not a branch");
 	const repo = mkdtempSync(join(tmpdir(), "crossroads-churn-"));
 	const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: repo });
 	git("init", "-q");
