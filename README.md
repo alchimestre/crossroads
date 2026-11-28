@@ -37,7 +37,7 @@ bun src/survey.ts survey <target> --picks <target>/.scratch/crossroads/picks.jso
 | Option | Effect |
 |---|---|
 | `--graph <graph.json>` | Uses an existing graphify graph built at the target root |
-| *(no `--graph`)* | Builds a code-only call graph in `<target>/.scratch/crossroads/graph/` (no LLM; seconds for a small repo, minutes for a large one); skipped with a warning when `graphify` is missing |
+| *(no `--graph`)* | Builds a code-only call graph in `<target>/.scratch/crossroads/graph/` (no LLM; seconds for a small repo, minutes for a large one; reused when HEAD is unchanged and the tree is clean); skipped with a warning when `graphify` is missing |
 
 3. Open `<target>/.scratch/crossroads/<date>/report.md`:
 
