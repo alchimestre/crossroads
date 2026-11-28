@@ -11,10 +11,11 @@ import { attachPicks, codeUnits, lineChurn, routingUnits } from "./extract.ts";
 import type { Sample } from "./pilot.ts";
 import { runPilot } from "./pilot.ts";
 import type { CandidateRecord, RunDiff } from "./records.ts";
-import { applyGates, buildRecords, carryForward, diffRuns, gateStatus, rank } from "./records.ts";
+import { applyGates, buildRecords, carryForward, diffRuns, gateStatus, humanEdited, rank } from "./records.ts";
 import { renderReport } from "./report.ts";
 
 const RUNS_DIR = join(".scratch", "crossroads");
+const VERDICTS_FILE = "crossroads-verdicts.jsonl";
 const USAGE = `usage:
   survey <target-repo> [--picks picks.jsonl] [--graph graph.json]   extract, gate, rank; builds a graphify call graph unless --graph is given
   report <run-dir>                             re-apply human edits in candidates.jsonl and regenerate report.md
@@ -55,6 +56,7 @@ async function survey(args: string[]): Promise<void> {
 	const state = stateDir === previousDir ? previous : loadRecords(runDir);
 	const records = buildRecords(units, (unit) => lineChurn(target, unit));
 	carryForward(records, state);
+	carryForward(records, readVerdicts(target));
 	excludeScratch(target);
 	const summary = `${units.length} units extracted from ${target}; ${records.length} records.`;
 	saveRun(runDir, records, previousDir ? diffRuns(records, previous) : null, summary);
@@ -80,6 +82,20 @@ function saveRun(runDir: string, records: CandidateRecord[], diff: RunDiff | nul
 	writeFileSync(join(runDir, "candidates.jsonl"), ranked.map((record) => JSON.stringify(record)).join("\n") + "\n");
 	const passing = ranked.filter((record) => gateStatus(record) !== "fail").length;
 	writeFileSync(join(runDir, "report.md"), renderReport(ranked, diff, `${summary} ${passing} not rejected.`));
+	writeVerdicts(join(runDir, "..", "..", ".."), ranked);
+}
+
+// Human edits also live in a file at the target root, outside .scratch, so they survive a fresh clone once committed.
+function readVerdicts(target: string): CandidateRecord[] {
+	const path = join(target, VERDICTS_FILE);
+	return existsSync(path) ? readJsonl<CandidateRecord>(path) : [];
+}
+
+function writeVerdicts(target: string, records: CandidateRecord[]): void {
+	const path = join(target, VERDICTS_FILE);
+	const edited = records.filter(humanEdited);
+	if (!edited.length && !existsSync(path)) return;
+	writeFileSync(path, edited.map((record) => JSON.stringify(record)).join("\n") + (edited.length ? "\n" : ""));
 }
 
 async function pilot([runDir, id, samplesPath]: string[]): Promise<void> {

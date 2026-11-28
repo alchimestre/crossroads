@@ -191,6 +191,11 @@ export function carryForward(records: CandidateRecord[], previous: CandidateReco
 	}
 }
 
+export function humanEdited(record: CandidateRecord): boolean {
+	const { question } = record;
+	return Object.keys(record.overrides).length > 0 || !record.fallback.accepted || Boolean(question.instructions || question.input || question.reference);
+}
+
 export type RunDiff = { added: string[]; gone: CandidateRecord[]; moved: string[] };
 
 export function diffRuns(records: CandidateRecord[], previous: CandidateRecord[]): RunDiff {
