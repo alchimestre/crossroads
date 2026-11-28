@@ -11,11 +11,10 @@ import { attachPicks, cleanCommit, codeUnits, lineChurn, parseGraphGaps, routing
 import type { Sample } from "./pilot.ts";
 import { pickSnippet, runPilot } from "./pilot.ts";
 import type { CandidateRecord, RunDiff } from "./records.ts";
-import { applyGates, buildRecords, carryForward, diffRuns, gateStatus, humanEdited, rank } from "./records.ts";
+import { applyGates, buildRecords, carryForward, diffRuns, gateStatus, rank, readVerdicts, VERDICTS_FILE, writeVerdicts } from "./records.ts";
 import { renderReport } from "./report.ts";
 
 const RUNS_DIR = join(".scratch", "crossroads");
-const VERDICTS_FILE = "crossroads-verdicts.jsonl";
 const USAGE = `usage:
   survey <target-repo> [--picks picks.jsonl] [--graph graph.json]   extract, gate, rank; builds a graphify call graph unless --graph is given
   report <run-dir>                             re-apply human edits in candidates.jsonl and regenerate report.md
@@ -107,22 +106,6 @@ function saveRun(runDir: string, records: CandidateRecord[], diff: RunDiff | nul
 	const passing = ranked.filter((record) => gateStatus(record) !== "fail").length;
 	writeFileSync(join(runDir, "report.md"), renderReport(ranked, diff, `${summary} ${passing} not rejected.`));
 	writeVerdicts(join(runDir, "..", "..", ".."), ranked);
-}
-
-// Human edits also live in a file at the target root, outside .scratch, so they survive a fresh clone once committed.
-function readVerdicts(target: string): CandidateRecord[] {
-	const path = join(target, VERDICTS_FILE);
-	return existsSync(path) ? readJsonl<CandidateRecord>(path) : [];
-}
-
-// Verdicts for records missing from this run are kept: a call can vanish for a run and come back.
-function writeVerdicts(target: string, records: CandidateRecord[]): void {
-	const path = join(target, VERDICTS_FILE);
-	const present = new Set(records.map((record) => record.id));
-	const absent = readVerdicts(target).filter((record) => !present.has(record.id));
-	const edited = [...records.filter(humanEdited), ...absent];
-	if (!edited.length && !existsSync(path)) return;
-	writeFileSync(path, edited.map((record) => JSON.stringify(record)).join("\n") + (edited.length ? "\n" : ""));
 }
 
 async function pilot([runDir, id, samplesPath]: string[]): Promise<void> {

@@ -9,7 +9,7 @@ import { effectiveConfidence, isFallback } from "../src/backend.ts";
 import type { BenchCase, RunResult } from "../src/bench.ts";
 import { HOLDOUT_CASES, PILOT_CASES, runCase, scoreBench, writeBench } from "../src/bench.ts";
 import { attachPicks, branchesOnAnswer, cleanCommit, codeUnits, lineChurn, parseGraphGaps, routingUnits, schemaLabels } from "../src/extract.ts";
-import { applyGates, buildRecords, carryForward, gateStatus, humanEdited, rank, recordId } from "../src/records.ts";
+import { applyGates, buildRecords, carryForward, gateStatus, humanEdited, rank, readVerdicts, recordId, writeVerdicts } from "../src/records.ts";
 import { pickSnippet, runPilot } from "../src/pilot.ts";
 
 function check(condition: unknown, label: string): void {
@@ -342,4 +342,15 @@ function fullMatrix(cases: BenchCase[], make: (decider: RunResult["decider"], i:
 	writeFileSync(contractPath, JSON.stringify({ ...leakContract, latency: "relative" }));
 	const loadError = await runCase(benchDir, "model", "k0", 1, fake).then(() => "", (error) => String(error));
 	check(loadError.includes("delete budgetMs"), "run rejects a bad latency contract on its first cell, before any model call");
+}
+{
+	const target = mkdtempSync(join(tmpdir(), "crossroads-verdicts-"));
+	const [edited, untouched] = buildRecords(units, () => CHURN);
+	writeVerdicts(target, [{ ...edited, overrides: { "skip turn": "fail" } }, untouched]);
+	const fresh = buildRecords(units, () => CHURN);
+	carryForward(fresh, readVerdicts(target));
+	check(fresh.find((record) => record.id === edited.id)!.overrides["skip turn"] === "fail", "an override in the verdicts file survives a fresh survey with no .scratch");
+	writeVerdicts(target, [untouched]);
+	check(readVerdicts(target).some((record) => record.id === edited.id), "a verdict whose record is absent from a run is kept");
+	rmSync(target, { recursive: true, force: true });
 }

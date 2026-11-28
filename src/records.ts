@@ -1,3 +1,6 @@
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { readJsonl } from "./bench.ts";
 import { createHash } from "node:crypto";
 import type { Question } from "./backend.ts";
 import type { CrossroadsClass, Occurrences, Proposal, Source, Unit } from "./extract.ts";
@@ -234,4 +237,22 @@ export function diffRuns(records: CandidateRecord[], previous: CandidateRecord[]
 		gone: previous.filter((record) => !now.has(record.id)),
 		moved: records.filter((record) => before.has(record.id) && before.get(record.id)?.locations.join() !== record.locations.join()).map((record) => record.id),
 	};
+}
+
+export const VERDICTS_FILE = "crossroads-verdicts.jsonl";
+
+// Human edits also live in a file at the target root, outside .scratch, so they survive a fresh clone once committed.
+export function readVerdicts(target: string): CandidateRecord[] {
+	const path = join(target, VERDICTS_FILE);
+	return existsSync(path) ? readJsonl<CandidateRecord>(path) : [];
+}
+
+// Verdicts for records missing from this run are kept: a call can vanish for a run and come back.
+export function writeVerdicts(target: string, records: CandidateRecord[]): void {
+	const path = join(target, VERDICTS_FILE);
+	const present = new Set(records.map((record) => record.id));
+	const absent = readVerdicts(target).filter((record) => !present.has(record.id));
+	const edited = [...records.filter(humanEdited), ...absent];
+	if (!edited.length && !existsSync(path)) return;
+	writeFileSync(path, edited.map((record) => JSON.stringify(record)).join("\n") + (edited.length ? "\n" : ""));
 }
