@@ -8,7 +8,7 @@ import type { DecisionBackend, Question } from "../src/backend.ts";
 import { effectiveConfidence, isFallback } from "../src/backend.ts";
 import type { BenchCase, RunResult } from "../src/bench.ts";
 import { HOLDOUT_CASES, PILOT_CASES, runCase, scoreBench, writeBench } from "../src/bench.ts";
-import { attachPicks, branchesOnAnswer, codeUnits, lineChurn, routingUnits, schemaLabels } from "../src/extract.ts";
+import { attachPicks, branchesOnAnswer, cleanCommit, codeUnits, lineChurn, parseGraphGaps, routingUnits, schemaLabels } from "../src/extract.ts";
 import { applyGates, buildRecords, carryForward, gateStatus, humanEdited, rank, recordId } from "../src/records.ts";
 import { pickSnippet, runPilot } from "../src/pilot.ts";
 
@@ -89,6 +89,19 @@ check(units.some((unit) => unit.class === "llm closed choice" && unit.location.s
 	const graph = { nodes: [{ id: "ask", label: "ask()", source_file: "wrap.py", source_location: "L1" }, { id: "notify", label: "notify()", source_file: "wrap.py", source_location: "L4" }, { id: "title", label: "title()", source_file: "wrap.py", source_location: "L11" }], links: [{ source: "notify", target: "ask", relation: "calls" }, { source: "title", target: "ask", relation: "calls" }] };
 	const viaGraph = codeUnits(wrapperRoot, graph).map((unit) => unit.location);
 	check(viaGraph.includes("wrap.py:5") && !viaGraph.includes("wrap.py:12") && !codeUnits(wrapperRoot).some((unit) => unit.location === "wrap.py:5"), "a call graph finds a wrapper caller that branches on the answer, and only that one");
+	const warnings: string[] = [];
+	const logError = console.error;
+	console.error = (message: string) => warnings.push(message);
+	codeUnits(wrapperRoot, graph);
+	codeUnits(wrapperRoot, { nodes: [], links: [] });
+	console.error = logError;
+	check(warnings.length === 1 && warnings[0].includes("different root"), "a call graph that maps no LLM-call function warns about the root, and a matching one does not");
+	const chainRoot = mkdtempSync(join(tmpdir(), "crossroads-chain-"));
+	writeFileSync(join(chainRoot, "chain.py"), "def ask(prompt):\n    return client.invoke(messages=[prompt])\n\ndef notify(text):\n    raw = ask(text)\n    response = json.loads(raw)\n    return response[\"decision\"]\n\ndef outer(text):\n    verdict = notify(text)\n    if verdict == \"Yes\":\n        return True\n    return False\n");
+	const chainGraph = { nodes: [{ id: "ask", label: "ask()", source_file: "chain.py", source_location: "L1" }, { id: "notify", label: "notify()", source_file: "chain.py", source_location: "L4" }, { id: "outer", label: "outer()", source_file: "chain.py", source_location: "L9" }], links: [{ source: "notify", target: "ask", relation: "calls" }, { source: "outer", target: "notify", relation: "calls" }] };
+	const chainLocations = codeUnits(chainRoot, chainGraph).map((unit) => unit.location);
+	check(chainLocations.includes("chain.py:10") && !chainLocations.includes("chain.py:5"), "a caller two wrappers above the LLM call is found when it branches on the answer");
+	rmSync(chainRoot, { recursive: true });
 	rmSync(wrapperRoot, { recursive: true });
 	const repo = mkdtempSync(join(tmpdir(), "crossroads-churn-"));
 	const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: repo });
@@ -99,6 +112,11 @@ check(units.some((unit) => unit.class === "llm closed choice" && unit.location.s
 		git("commit", "-qm", keywords);
 	}
 	check(lineChurn(repo, { location: "rule.ts:2", endLine: 2 }) === 2 && lineChurn(repo, { location: "rule.ts:1", endLine: 1 }) === 1, "line churn counts the commits that changed the unit's lines");
+	const graphLog = "warning: 2 file(s) had syntax errors and may be partially extracted: a.js (first error at line 24, no symbols extracted)\nwarning: 592 code file(s) yielded no symbols (1.42 MB) — a data file\n";
+	check(parseGraphGaps(graphLog).syntaxErrors === 2 && parseGraphGaps(graphLog).noSymbols === 592 && parseGraphGaps("").noSymbols === 0, "graphify's parse warnings are counted");
+	check(cleanCommit(repo, []) !== undefined, "a committed clean tree has a commit to key the graph build on");
+	writeFileSync(join(repo, "untracked.ts"), "x\n");
+	check(cleanCommit(repo, []) === undefined && cleanCommit(repo, ["untracked.ts"]) !== undefined, "an untracked file dirties the tree for graph reuse unless it is a named survey output");
 	check(lineChurn(root, { location: "classify.py:2", endLine: 2 }) === null, "line churn is null outside git");
 	writeFileSync(join(repo, "rule.ts"), "// shifted\n");
 	check(lineChurn(repo, { location: "rule.ts:1", endLine: 1 }) === null, "line churn is null for a file with uncommitted edits");

@@ -6,8 +6,8 @@ import { join, resolve } from "node:path";
 import { jevBackend } from "./backend.ts";
 import type { BenchCase } from "./bench.ts";
 import { readJsonl, runCase, scoreBenchDir, writeBench } from "./bench.ts";
-import type { CallGraph, Pick } from "./extract.ts";
-import { attachPicks, codeUnits, lineChurn, routingUnits } from "./extract.ts";
+import type { CallGraph, GraphGaps, Pick } from "./extract.ts";
+import { attachPicks, cleanCommit, codeUnits, lineChurn, parseGraphGaps, routingUnits } from "./extract.ts";
 import type { Sample } from "./pilot.ts";
 import { pickSnippet, runPilot } from "./pilot.ts";
 import type { CandidateRecord, RunDiff } from "./records.ts";
@@ -48,7 +48,9 @@ async function survey(args: string[]): Promise<void> {
 	const picks = picksPath ? readJsonl<Pick>(picksPath) : [];
 	// Machine-wide agent and skill catalogs are routing decisions of this harness, not of the target; only transcript picks can decide them.
 	const catalogs = picks.length ? routingUnits(target, installedAgentDirs(target), installedSkills(target)) : routingUnits(target);
-	const graph = loadGraph(flag(args, "--graph") ?? buildGraph(target));
+	const graphFlag = flag(args, "--graph");
+	const built: GraphBuild = graphFlag ? { path: graphFlag } : buildGraph(target);
+	const graph = loadGraph(built.path);
 	const units = attachPicks([...catalogs, ...codeUnits(target, graph)], picks);
 	const runsRoot = join(target, RUNS_DIR);
 	const runDir = join(runsRoot, new Date().toISOString().slice(0, 10));
@@ -60,18 +62,38 @@ async function survey(args: string[]): Promise<void> {
 	carryForward(records, state);
 	carryForward(records, readVerdicts(target));
 	excludeScratch(target);
-	const summary = `${units.length} units extracted from ${target}; ${records.length} records.`;
+	const summary = `${units.length} units extracted from ${target}; ${records.length} records.${graphGapNote(built.gaps)}`;
 	saveRun(runDir, records, previousDir ? diffRuns(records, previous) : null, summary);
 	console.log(`${summary}\n${join(runDir, "report.md")}`);
 }
 
+type GraphBuild = { path?: string; gaps?: GraphGaps };
+type GraphStamp = { commit: string; gaps: GraphGaps };
+
 // Code-only graphify build (no LLM), written under the runs dir so the target tree stays clean; paths are relative to the target.
-function buildGraph(target: string): string | undefined {
+// graphify re-extracts every file on each update, so a clean repo at the same commit reuses the last build.
+// shortcut: reuse is keyed on HEAD and a clean tree, so an edit to a git-ignored file keeps the old graph; delete graph/ to force a rebuild.
+function buildGraph(target: string): GraphBuild {
 	const out = join(target, RUNS_DIR, "graph");
+	const graphPath = join(out, "graph.json");
+	const stampPath = join(out, "build.json");
+	const commit = cleanCommit(target, [VERDICTS_FILE]);
+	const stamp = existsSync(stampPath) ? (JSON.parse(readFileSync(stampPath, "utf8")) as GraphStamp) : undefined;
+	if (commit && stamp?.commit === commit && existsSync(graphPath)) return { path: graphPath, gaps: stamp.gaps };
+	rmSync(stampPath, { force: true });
 	const build = spawnSync("graphify", ["update", ".", "--no-cluster"], { cwd: target, encoding: "utf8", stdio: ["ignore", "ignore", "pipe"], maxBuffer: 1 << 30, env: { ...process.env, GRAPHIFY_OUT: out } });
-	if (build.status === 0) return join(out, "graph.json");
-	console.error(`call graph skipped: graphify update failed (${build.error?.message ?? build.stderr.trim().split("\n").at(-1)}); wrapper callers are not followed`);
-	return undefined;
+	if (build.status !== 0) {
+		console.error(`call graph skipped: graphify update failed (${build.error?.message ?? build.stderr.trim().split("\n").at(-1)}); wrapper callers are not followed`);
+		return {};
+	}
+	const gaps = parseGraphGaps(build.stderr);
+	if (commit) writeFileSync(stampPath, JSON.stringify({ commit, gaps }));
+	return { path: graphPath, gaps };
+}
+
+function graphGapNote(gaps: GraphGaps | undefined): string {
+	if (!gaps || gaps.syntaxErrors + gaps.noSymbols === 0) return "";
+	return ` Call graph: ${gaps.syntaxErrors} files had syntax errors and ${gaps.noSymbols} code files yielded no symbols; calls in them may be missing.`;
 }
 
 function loadGraph(path: string | undefined): CallGraph | undefined {

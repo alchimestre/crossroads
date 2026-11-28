@@ -79,7 +79,7 @@ Output stays in `<target>/.scratch/crossroads/`. The survey adds `.scratch/` to 
 
 Machine-wide agent and skill catalogs join the survey only with `--picks`; catalogs inside the target always do.
 
-The survey builds a code-only graphify call graph (`graphify update . --no-cluster`, no LLM) into `<target>/.scratch/crossroads/graph/`, walks call edges up to 3 levels from each LLM call's function, and adds caller call sites that branch on the answer. `--graph <graph.json>` uses an existing graph built at the target root. Calls in files graphify failed to parse are missed.
+The survey builds a code-only graphify call graph (`graphify update . --no-cluster`, no LLM) into `<target>/.scratch/crossroads/graph/`, walks call edges up to 3 levels from each LLM call's function, and adds caller call sites that branch on the answer. `--graph <graph.json>` uses an existing graph built at the target root. Calls in files graphify failed to parse are missed; the survey summary counts those files and code files with no symbols. A clean tree at the same HEAD reuses the last build.
 
 Rank order: all gates pass, then class (LLM closed choice, harness branch, rule pretending to judge), then transcript occurrences, then line churn (commits that changed the matched code).
 
@@ -166,6 +166,7 @@ Set these in `bench/<id>/contract.json` before running the matrix:
 - Most LLM-call records are provider wrappers, gateways, SDK forwarding or open generation; set `overrides["skip turn"]` to `fail` after reading the consumer, never on the name alone.
 - No labels found does not mean the answer is open: labels may sit beyond one import or in a caller. Keep such records unknown until traced.
 - Calls through a house wrapper with a positional prompt, or whose answer passes through parsing before the branch, are missed.
+- Graph reuse keys on HEAD and a clean tree: an edit to a git-ignored file keeps the old graph until `.scratch/crossroads/graph/` is deleted.
 - Getting undecided low takes human tracing of each remaining record; the gates alone leave a large share undecided.
 - A passing record still needs at least 30 real logged picks, at least 3 per label, before a pilot; surveyed repos rarely hold them.
 - Proposed prompts come from a literal of at least three words in the LLM call or a constant it names; a prompt built from a variable, template or concatenation gets no proposal, and `input` lists argument names only.

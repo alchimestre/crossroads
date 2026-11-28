@@ -170,13 +170,15 @@ const CALLER_DEPTH = 3;
 
 // Calls a house wrapper makes to an LLM are found by walking a graphify call graph up from each LLM call's function;
 // a caller's call to the wrapper becomes a unit only when the caller branches on its answer.
-// shortcut: trusts graphify's `calls` edges, which miss calls in files it failed to parse; read GRAPH_REPORT.md warnings.
+// shortcut: trusts graphify's `calls` edges, which miss calls in files it failed to parse; the survey summary counts those files.
 export function wrapperCallerUnits(root: string, matches: Match[], graph: CallGraph): Unit[] {
 	const nodeOf = (fn: Match) => graph.nodes.find((node) => node.source_file === fn.file && Number(node.source_location?.slice(1)) === fn.range.start.line + 1);
 	const callersOf = new Map<string, string[]>();
 	const callable = new Set(graph.nodes.filter((node) => node.label.endsWith("()")).map((node) => node.id));
 	for (const link of graph.links.filter((edge) => edge.relation === "calls" && callable.has(edge.source) && callable.has(edge.target))) callersOf.set(link.target, [...(callersOf.get(link.target) ?? []), link.source]);
-	const seeds = matches.filter(isLlmCall).map((m) => enclosing(matches, m)).flatMap((fn) => (fn ? [nodeOf(fn)?.id ?? ""] : [])).filter(Boolean);
+	const llmFns = llmFunctions(matches);
+	const seeds = llmFns.map((fn) => nodeOf(fn)?.id ?? "").filter(Boolean);
+	if (llmFns.length && !seeds.length) console.error("call graph matches no LLM-call function: it was built at a different root than the target; wrapper callers are not followed. Rebuild it from the target root.");
 	const seen = new Set(seeds);
 	const units: Unit[] = [];
 	let frontier = [...seen];
@@ -187,6 +189,11 @@ export function wrapperCallerUnits(root: string, matches: Match[], graph: CallGr
 		frontier = next.map(({ caller }) => caller);
 	}
 	return units;
+}
+
+function llmFunctions(matches: Match[]): Match[] {
+	const functions = matches.filter(isLlmCall).map((m) => enclosing(matches, m));
+	return [...new Set(functions)].filter((fn): fn is Match => fn !== undefined);
 }
 
 function callSiteUnits(root: string, matches: Match[], graph: CallGraph, callerId: string, calleeId: string): Unit[] {
@@ -365,4 +372,22 @@ function codeUnit(matches: Match[], m: Match, source: Source, unitClass: Crossro
 		heading: fn?.text.split("\n")[0].trim() ?? relative(".", m.file),
 		excerpt: m.text.split("\n")[0].trim(),
 	};
+}
+
+export type GraphGaps = { syntaxErrors: number; noSymbols: number };
+const SYNTAX_ERROR_FILES = /(\d+) file\(s\) had syntax errors/;
+const NO_SYMBOL_FILES = /(\d+) code file\(s\) yielded no symbols/;
+
+// Reads the warnings graphify prints on stderr: files it could not parse, and code files it extracted no symbols from.
+export function parseGraphGaps(stderr: string): GraphGaps {
+	return { syntaxErrors: Number(stderr.match(SYNTAX_ERROR_FILES)?.[1] ?? 0), noSymbols: Number(stderr.match(NO_SYMBOL_FILES)?.[1] ?? 0) };
+}
+
+// HEAD when the tree has no changes apart from the named outputs, tracked or untracked; undefined when dirty, outside git, or when git fails.
+export function cleanCommit(root: string, outputs: string[]): string | undefined {
+	const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" });
+	const excluded = outputs.map((file) => `:(exclude)${file}`);
+	const status = spawnSync("git", ["status", "--porcelain", "--untracked-files=all", "--", ".", ...excluded], { cwd: root, encoding: "utf8" });
+	if (head.status !== 0 || status.status !== 0 || status.stdout !== "") return undefined;
+	return head.stdout.trim();
 }
