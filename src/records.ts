@@ -251,9 +251,14 @@ export function writeVerdicts(target: string, records: CandidateRecord[]): void 
 	const path = join(target, VERDICTS_FILE);
 	const present = new Set(records.map((record) => record.id));
 	const absent = readVerdicts(target).filter((record) => !present.has(record.id));
-	const edited = [...records.filter(humanEdited), ...absent];
+	const edited = [...records.filter(humanEdited), ...absent].map(withoutSamples);
 	if (!edited.length && !existsSync(path)) return;
 	writeFileSync(path, edited.map((record) => JSON.stringify(record)).join("\n") + (edited.length ? "\n" : ""));
+}
+
+// The verdicts file is meant to be committed: transcript samples hold private user requests and session ids.
+function withoutSamples(record: CandidateRecord): CandidateRecord {
+	return { ...record, occurrences: record.occurrences ? { ...record.occurrences, samples: [] } : null };
 }
 
 export function readJsonl<T>(path: string): T[] {
