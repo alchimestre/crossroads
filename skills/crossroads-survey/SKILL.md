@@ -158,7 +158,7 @@ Set these in `bench/<id>/contract.json` before running the matrix:
 - Line churn is unknown for a file with uncommitted edits: commit before surveying.
 - No gate checks what the input holds: check egress yourself before a pilot sends data.
 - Decisions written as prose in prompts, skills or rule files are not extracted.
-- Measured on five open-source LLM apps: about 2 of 54 extracted LLM-call records and 2 of 68 code-branch records were real decisions. Treat every extracted record as unverified until its consumers are read.
+- In a hand-audited sample from open-source LLM apps, 2 of 54 LLM-call records and 2 of 68 code-branch records were real decisions; code branches rejected by `judges text` were not audited one by one. This is a sample, not a general rate: treat every extracted record and every automatic pass as a candidate until its consumers are read.
 - A `skip turn` pass is right more often than not, but each new codebase has surfaced a new false-pass pattern: read the branch before trusting a pass.
 - Most LLM-call records are provider wrappers, gateways, SDK forwarding or open generation; set `overrides["skip turn"]` to `fail` after reading the consumer, never on the name alone.
 - No labels found does not mean the answer is open: labels may sit beyond one import or in a caller. Keep such records unknown until traced.
