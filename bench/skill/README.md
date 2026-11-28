@@ -34,3 +34,16 @@ CROSSROADS_TARGETS=/path/to/targets bun bench/skill/matrix.ts runs/r1 3 seed=see
 
 - 3 positive labels: pass recall moves in steps of a third.
 - Labels cover records the survey leaves undecided or passes; rejected records are not scored.
+
+## Recorded rounds
+
+`runs/arms/` holds each arm's skill text; `runs/scores.jsonl` holds one score per round, arm and run. Model `anthropic/claude-sonnet-5-5:medium`. Rounds r0 and r1 ran with the advisor on and were rescored on full transcripts.
+
+| Round | Arms | Runs per repo | Result |
+|---|---|---|---|
+| r0 | seed | 2 | eval grader judged pass |
+| r1 | seed, a, b, c | 2 | c fixed it; a and b in 1 of 2 runs |
+| r2 | seed, c | 3 | c omitted 10 onyx verdicts; seed 0.984, c 0.974 |
+| r3 | seed, d | 3 | seed 0.966, d 0.971; not significant |
+
+Seed is kept.
