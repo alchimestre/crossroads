@@ -84,4 +84,4 @@ bun src/survey.ts report <target>/.scratch/crossroads/<date>
 - Never replaces security or permission checks, offline or no-key paths, hot loops, or audit-reproducible decisions.
 - A pilot needs 30 real logged picks, at least 3 per label; generated cases do not count.
 - Every extracted record and automatic pass is a candidate, not a verdict: read its consumers first.
-- Never delete `.scratch/crossroads/`: overrides carry forward from the latest run there.
+- `report` and `survey` copy every human-edited record to `<target>/crossroads-verdicts.jsonl`; commit it to keep verdicts across clones.

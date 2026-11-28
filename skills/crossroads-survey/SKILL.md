@@ -87,7 +87,7 @@ An LLM call with an enum schema (`z.enum`, `Literal[...]`, JSON `enum`) gets its
 
 # Human edits
 
-Edit the record's line in `candidates.jsonl`, then run `bun "$crossroads/src/survey.ts" report <run-dir>`. Edits carry forward to later runs by `id`, or by a shared location and excerpt when the id changed. Never delete `.scratch/crossroads`: the latest run dir is where edits carry from.
+Edit the record's line in `candidates.jsonl`, then run `bun "$crossroads/src/survey.ts" report <run-dir>`. Edits carry forward to later runs by `id`, or by a shared location and excerpt when the id changed. Every human-edited record is also written to `<target>/crossroads-verdicts.jsonl`, which a later survey reads even when `.scratch/` is gone: commit it with the target.
 
 | Field | Edit |
 |---|---|
