@@ -55,7 +55,7 @@ bun "$crossroads/src/survey.ts" survey <target> --picks <target>/.scratch/crossr
 ```
 
 3. Read `<target>/.scratch/crossroads/<date>/report.md` and report the top 5 of "Ranked", then "Not pilot-ready", with the reason each is not pilot-ready.
-4. Decide `skip turn` for every record under "Undecided": read the code at each `Where` and work out whether a confident answer would skip a whole turn, spawn or tool call, or whether the decision sits inside a turn that runs anyway. Give the user your verdict and reason per record, set `overrides["skip turn"]` to what the user confirms, and rerun `report`.
+4. Decide `skip turn` for every record under "Undecided", and recheck every automatic pass under "Ranked" and "Not pilot-ready" against the Limits exclusions: read the code at each `Where` and work out whether a confident answer would skip a whole turn, spawn or tool call, or whether the decision sits inside a turn that runs anyway. Give the user your verdict and reason per record, set `overrides["skip turn"]` to what the user confirms, and rerun `report`.
 5. Draft the question for every record under "Not pilot-ready": read the code at each `Where`, set `question.kind` and a one-line criterion per label, then check `question.instructions` and `question.input`, which the survey proposes for an LLM call; correct them if wrong, and accept each by deleting its name from `question.proposed`. Set `question.reference` only when transcripts or logs hold the right answer; never invent one. Leave the question empty when the code holds no single closed pick, and list those records with the reason. Rerun `report`.
 
 Output stays in `<target>/.scratch/crossroads/`. The survey adds `.scratch/` to the target's `.git/info/exclude` when git doesn't already ignore it; it never edits `.gitignore`.
@@ -145,7 +145,7 @@ Set these in `bench/<id>/contract.json` before running the matrix:
 
 # Limits
 
-- Never replace security or permission checks, offline or no-key paths, hot loops, or audit-reproducible decisions.
+- Never replace security or permission checks, offline or no-key paths, hot loops, or audit-reproducible decisions, including eval graders and benchmark scorers.
 - "Reads prompt text" in code is guessed from identifier names, not traced.
 - Transcript picks use today's routing catalog, not the one live at each pick.
 - Code extraction covers Python and TypeScript only.
