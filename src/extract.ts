@@ -167,7 +167,8 @@ const CALLER_DEPTH = 3;
 export function wrapperCallerUnits(root: string, matches: Match[], graph: CallGraph): Unit[] {
 	const nodeOf = (fn: Match) => graph.nodes.find((node) => node.source_file === fn.file && Number(node.source_location?.slice(1)) === fn.range.start.line + 1);
 	const callersOf = new Map<string, string[]>();
-	for (const link of graph.links.filter((edge) => edge.relation === "calls")) callersOf.set(link.target, [...(callersOf.get(link.target) ?? []), link.source]);
+	const callable = new Set(graph.nodes.filter((node) => node.label.endsWith("()")).map((node) => node.id));
+	for (const link of graph.links.filter((edge) => edge.relation === "calls" && callable.has(edge.source) && callable.has(edge.target))) callersOf.set(link.target, [...(callersOf.get(link.target) ?? []), link.source]);
 	const seeds = matches.filter(isLlmCall).map((m) => enclosing(matches, m)).flatMap((fn) => (fn ? [nodeOf(fn)?.id ?? ""] : [])).filter(Boolean);
 	const seen = new Set(seeds);
 	const units: Unit[] = [];
@@ -254,7 +255,7 @@ function importedDefinition(root: string, file: string, source: string, name: st
 
 const ASSIGNED_NAME = /(?:(\w+)|\{\s*(\w+)[^}]*\})\s*(?::[^=\n]+)?=\s*(?:await\s+)?$/;
 const ANSWER_PATH = String.raw`(?:\??\.\w+(?:\(\))?|\[[^\]\n]*\])*`;
-const LITERAL = String.raw`(?:["'\`\d]|(?:true|false|True|False)\b)`;
+const LITERAL = String.raw`(?:["'\`]|(?:true|false|True|False)\b)`;
 const RESPONSE_METADATA = /\.(stop_reason|stopReason|finish_reason|finishReason|status|status_code|statusCode|role|type|model|usage|length)\b/;
 
 // A branch is a comparison of the answer with a literal, a membership test, or a switch/match on it; a truthiness or None check is not,
@@ -280,7 +281,8 @@ function answerBranches(scope: string, call: string): string[] {
 	}
 	const answer = `\\b(?:${names.join("|")})\\b${ANSWER_PATH}`;
 	const branchOnName = new RegExp(`${answer}\\s*[=!]==?\\s*${LITERAL}|${answer}\\s+(?:not\\s+)?in\\s*(?:[[({]|[A-Z_]{2,})|\\b[A-Z_]{2,}\\s+(?:not\\s+)?in\\s+${answer}|\\b(?:switch|match)\\s*\\(?\\s*${answer}`, "g");
-	return [...afterCall.matchAll(branchOnName)].map((branch) => branch[0]).filter((branch) => !RESPONSE_METADATA.test(branch));
+	const typeChecks = new RegExp(`\\btypeof\\s+$`);
+	return [...afterCall.matchAll(branchOnName)].filter((branch) => !typeChecks.test(afterCall.slice(0, branch.index))).map((branch) => branch[0]).filter((branch) => !RESPONSE_METADATA.test(branch));
 }
 
 // Commits that changed the unit's lines, the creating commit included; null outside git, for lines git cannot trace,

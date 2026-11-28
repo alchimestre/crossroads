@@ -64,7 +64,7 @@ async function survey(args: string[]): Promise<void> {
 // Code-only graphify build (no LLM), written under the runs dir so the target tree stays clean; paths are relative to the target.
 function buildGraph(target: string): string | undefined {
 	const out = join(target, RUNS_DIR, "graph");
-	const build = spawnSync("graphify", ["update", ".", "--no-cluster"], { cwd: target, encoding: "utf8", env: { ...process.env, GRAPHIFY_OUT: out } });
+	const build = spawnSync("graphify", ["update", ".", "--no-cluster"], { cwd: target, encoding: "utf8", stdio: ["ignore", "ignore", "pipe"], maxBuffer: 1 << 30, env: { ...process.env, GRAPHIFY_OUT: out } });
 	if (build.status === 0) return join(out, "graph.json");
 	console.error(`call graph skipped: graphify update failed (${build.error?.message ?? build.stderr.trim().split("\n").at(-1)}); wrapper callers are not followed`);
 	return undefined;
