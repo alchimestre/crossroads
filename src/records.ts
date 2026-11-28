@@ -154,11 +154,13 @@ export function rank(records: CandidateRecord[]): CandidateRecord[] {
 
 const CARRIED = ["question", "fallback", "overrides", "pilot", "benchmark"] as const;
 
-// Human-owned fields follow the id from the previous run. Labels derived from a routing catalog stay fresh.
+// Human-owned fields follow the id from the previous run, or a record with the same excerpt at one of the same locations
+// when the id changed because the identity rule did. Labels derived from a routing catalog stay fresh.
 export function carryForward(records: CandidateRecord[], previous: CandidateRecord[]): void {
 	const byId = new Map(previous.map((record) => [record.id, record]));
+	const bySite = new Map(previous.flatMap((record) => record.locations.map((location) => [`${location}\n${record.excerpt}`, record] as const)));
 	for (const record of records) {
-		const before = byId.get(record.id);
+		const before = byId.get(record.id) ?? record.locations.map((location) => bySite.get(`${location}\n${record.excerpt}`)).find(Boolean);
 		if (!before) continue;
 		const derivedLabels = Object.keys(record.question.labels ?? {}).length ? record.question.labels : undefined;
 		for (const field of CARRIED) (record as Record<string, unknown>)[field] = before[field];

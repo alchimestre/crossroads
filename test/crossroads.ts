@@ -138,6 +138,9 @@ carryForward(next, records);
 const carried = next.find((record) => record.id === triageRecord.id);
 check(carried?.fallback.accepted === false && gateStatus(carried) === "unknown", "a human-rejected fallback carries forward by id and keeps the gate unknown");
 check(gateStatus(next.find((record) => record.id === routingRecord.id)!) === "fail", "a human skip-turn override carries forward and rejects the record");
+const renamed = buildRecords(units).map((record) => ({ ...record, id: `renamed-${record.id}` }));
+carryForward(renamed, records);
+check(gateStatus(renamed.find((record) => record.locations[0] === triageRecord.locations[0])!) === "unknown", "human fields carry forward by location and excerpt when the id changed");
 {
 	const catalogRecord = (labels: Record<string, string>) => ({ ...routingRecord, overrides: { "skip turn": "pass" as const }, question: { kind: "choice" as const, instructions: "pick", labels, input: "text", reference: "logs" } });
 	const fresh = [catalogRecord({ a: "", scout: "" })];
