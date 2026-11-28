@@ -8,9 +8,8 @@ import type { DecisionBackend, Question } from "../src/backend.ts";
 import { effectiveConfidence, isFallback } from "../src/backend.ts";
 import type { BenchCase, RunResult } from "../src/bench.ts";
 import { HOLDOUT_CASES, PILOT_CASES, runCase, scoreBench, writeBench } from "../src/bench.ts";
-import { attachPicks, branchesOnAnswer, codeUnits, lineChurn, markdownBlocks, promptUnits, routingUnits, schemaLabels } from "../src/extract.ts";
-import type { Classified } from "../src/records.ts";
-import { applyHumanEdits, buildRecords, carryForward, gateStatus, rank, recordId } from "../src/records.ts";
+import { attachPicks, branchesOnAnswer, codeUnits, lineChurn, routingUnits, schemaLabels } from "../src/extract.ts";
+import { applyGates, buildRecords, carryForward, gateStatus, rank, recordId } from "../src/records.ts";
 import { runPilot } from "../src/pilot.ts";
 
 function check(condition: unknown, label: string): void {
@@ -35,20 +34,6 @@ function check(condition: unknown, label: string): void {
 check(recordId("prompt text", "Pick  A or B") === recordId("prompt text", "pick a or b"), "id ignores case and whitespace");
 check(recordId("prompt text", "pick a or b") !== recordId("harness code", "pick a or b"), "id includes source");
 
-// --- markdown units ----------------------------------------------------------
-{
-	const markdown = ["---", "description: x", "---", "# View", "- Flame graph: when asked for cost", "- Timeline, only when the request asks what happened when", "", "Decide whether to cache the result or recompute it."].join("\n");
-	const blocks = markdownBlocks(markdown);
-	check(blocks.length === 2 && blocks[0].list, "conditional sibling bullets form one list unit");
-	check(blocks[0].text.includes("Timeline"), "list unit keeps every alternative");
-	check(blocks[1].heading === "View", "block carries nearest heading");
-	const axes = markdownBlocks(["# Rules", "## Axes", "Report each axis.", "", "**Spec**: missing requirements.", "", "**Tests**: risky path covered?"].join("\n"));
-	check(axes.length === 2 && axes[1].text.includes("Spec") && axes[1].text.includes("Tests"), "sibling bold-lead paragraphs form one unit");
-	check(axes[1].heading === "Rules > Axes", "heading is the heading path");
-	const fenced = markdownBlocks(["# Axes", "**Spec**: missing requirements.", "", "```", "example", "```", "", "**Tests**: risky path covered?", "", "**Note** read twice.", ""].join("\n"));
-	check(fenced.length === 3 && fenced.every((block) => !block.list), "a fence or a colon-less bold lead breaks the bold-lead run");
-}
-
 // --- repo extraction, merge, carry-forward -----------------------------------
 const root = mkdtempSync(join(tmpdir(), "crossroads-"));
 for (const [name, text] of [["a", "Review code."], ["b", "Run benchmarks."]]) {
@@ -63,7 +48,7 @@ writeFileSync(join(root, "draft.ts"), "export async function draft(llm: Function
 mkdirSync(join(root, "test"));
 writeFileSync(join(root, "test", "fixture.ts"), "export function fixture(event: { prompt: string }) {\n\tif (/urgent/i.test(event.prompt)) return 'fast';\n}\n");
 
-const units = attachPicks([...promptUnits(root), ...codeUnits(root)], [{ kind: "agent", choice: "a" }, { kind: "agent", choice: "b" }]);
+const units = attachPicks([...routingUnits(root), ...codeUnits(root)], [{ kind: "agent", choice: "a" }, { kind: "agent", choice: "b" }]);
 const routing = units.find((unit) => unit.heading === "agent routing");
 check(routing?.options?.a === "Review code.", "routing catalog unit lists agent descriptions");
 check(routing?.occurrences?.count === 2, "transcript picks attach to the routing catalog");
@@ -114,66 +99,37 @@ check(units.some((unit) => unit.class === "llm closed choice" && unit.location.s
 }
 
 const backend: DecisionBackend = { name: "fake", limits: { maxStateTokens: 32_000, maxOptions: 255, maxLevels: 10 }, usdPerInputToken: 0, ask: async () => ({ answers: {}, ms: 0, inputTokens: 0 }) };
-const allPass = { crossroads: { pYes: 0.9 }, closed_set: { pYes: 0.9 }, independent: { pYes: 0.9 }, sufficient: { pYes: 0.9 }, sensitive: { pYes: 0.1 }, rule_decidable: { pYes: 0.1 }, irreplaceable: { pYes: 0.1 }, kind: { label: "yes_no" } };
-const classified: Classified[] = units.map((unit) => ({ unit, answers: allPass, ms: 150 }));
-const records = buildRecords(classified, backend);
-{
-	const nearCuts = { ...allPass, closed_set: { pYes: 0.72 }, independent: { pYes: 0.28 } };
-	const [nearRecord] = buildRecords([{ unit: units[0], answers: nearCuts, ms: 150 }], backend);
-	check(nearRecord.gates["closed set"].status === "unknown" && nearRecord.gates.independent.status === "unknown", "p within the dead band of a gate cut stays unknown");
-}
-{
-	const leaky = { ...allPass, sufficient: { pYes: 0.1 }, sensitive: { pYes: 0.9 } };
-	const [leakyRecord] = buildRecords([{ unit: units[0], answers: leaky, ms: 150 }], backend, new Set(), new Set(), () => 4);
-	check(leakyRecord.gates["state sufficient"].status === "fail" && leakyRecord.gates.egress.status === "fail", "outside knowledge or sensitive input fails its gate");
-	check(records[0].gates.egress.status === "pass" && leakyRecord.churn === 4, "clean input passes egress; churn lands on the record");
-}
-{
-	const borderline = (pYes: number): Classified[] => [{ unit: units[0], answers: { ...allPass, crossroads: { pYes } }, ms: 150 }];
-	const knownId = recordId(units[0].source, units[0].excerpt);
-	check(buildRecords(borderline(0.32), backend).length === 0, "a new record inside the review-floor band is not added");
-	check(buildRecords(borderline(0.27), backend, new Set([knownId])).length === 1, "a previous record inside the review-floor band is kept");
-	check(buildRecords(borderline(0.24), backend, new Set([knownId])).length === 0, "a previous record below the band is dropped");
-	for (const crossroads of [true, false]) {
-		const [labelled] = buildRecords(borderline(0.5), backend);
-		labelled.crossroads = crossroads;
-		const resurveyed = buildRecords(borderline(0.1), backend, new Set([knownId]), new Set([knownId]));
-		carryForward(resurveyed, [labelled]);
-		resurveyed.forEach(applyHumanEdits);
-		const kept = resurveyed.find((record) => record.id === knownId);
-		check(kept?.crossroads === crossroads && (crossroads ? kept.band === "candidate" : gateStatus(kept) === "fail"), `a human crossroads: ${crossroads} survives a resurvey below the review floor`);
-	}
-}
-const review = records.find((record) => record.excerpt.startsWith("Decide whether"));
-check(review?.locations.length === 2, "identical excerpts in two files merge into one record");
-check(gateStatus(review!) === "pass" && review!.gates.fallback.status === "pass", "a proposed fallback is accepted by default");
-check(rank(records)[0].class === "llm closed choice", "llm closed choice ranks first");
+const CHURN = 4;
+const records = buildRecords(units, () => CHURN);
+const branch = units.find((unit) => unit.class === "harness branch")!;
+const [merged] = buildRecords([branch, { ...branch, location: "extensions/other.ts:2" }], () => CHURN);
+check(merged.locations.length === 2 && merged.churn === CHURN, "identical excerpts in two files merge into one record; churn lands on the record");
+const triageRecord = records.find((record) => record.locations[0].startsWith("triage.ts"))!;
+const routingRecord = records.find((record) => record.heading === "agent routing")!;
+check(Object.keys(triageRecord.gates)[0] === "skip turn" && gateStatus(triageRecord) === "pass", "skip turn is the first gate; an LLM call whose answer the code branches on passes it, with the fallback accepted by default");
+const triageUnit = units.find((unit) => unit.location.startsWith("triage.ts"))!;
+const [unbranched] = buildRecords([{ ...triageUnit, branchesOnAnswer: false }]);
+check(unbranched.gates["skip turn"].status === "unknown", "an LLM call whose answer drives no branch leaves skip turn undecided");
+check(routingRecord.gates["skip turn"].status === "unknown" && merged.gates["skip turn"].status === "unknown", "a routing pick or a code branch leaves skip turn undecided");
+check(gateStatus(rank(records)[0]) === "pass" && rank(records)[0].class === "llm closed choice", "an LLM call that passes its gates ranks first");
 
-const next = buildRecords(classified, backend);
-review!.fallback.accepted = false;
+const next = buildRecords(units);
+triageRecord.fallback.accepted = false;
+routingRecord.overrides = { "skip turn": "fail" };
 carryForward(next, records);
-next.forEach(applyHumanEdits);
-const carried = next.find((record) => record.id === review!.id);
+const carried = next.find((record) => record.id === triageRecord.id);
 check(carried?.fallback.accepted === false && gateStatus(carried) === "unknown", "a human-rejected fallback carries forward by id and keeps the gate unknown");
+check(gateStatus(next.find((record) => record.id === routingRecord.id)!) === "fail", "a human skip-turn override carries forward and rejects the record");
 {
-	const [promoted, refused] = next;
-	promoted.band = "review";
-	promoted.crossroads = true;
-	refused.crossroads = false;
-	const later = buildRecords(classified, backend);
-	later.forEach((record) => (record.band = "review"));
-	carryForward(later, [promoted, refused]);
-	later.forEach(applyHumanEdits);
-	const [up, down] = [promoted, refused].map((record) => later.find((each) => each.id === record.id)!);
-	check(up.band === "candidate", "a human crossroads: true promotes a record to the candidate band and carries forward");
-	check(down.gates.crossroads?.status === "fail" && gateStatus(down) === "fail", "a human crossroads: false rejects the record");
-}
-{
-	const catalogRecord = (labels: Record<string, string>) => ({ ...records.find((record) => record.heading === "agent routing")!, question: { kind: "choice" as const, instructions: "pick", labels, input: "text", reference: "logs" } });
+	const catalogRecord = (labels: Record<string, string>) => ({ ...routingRecord, overrides: { "skip turn": "pass" as const }, question: { kind: "choice" as const, instructions: "pick", labels, input: "text", reference: "logs" } });
 	const fresh = [catalogRecord({ a: "", scout: "" })];
 	carryForward(fresh, [{ ...catalogRecord({ a: "" }), fallback: { proposal: "x", accepted: true } }]);
 	check(fresh[0].question.labels?.scout !== undefined && fresh[0].fallback.accepted, "fresh catalog labels survive carry-forward; human fields still carry");
 	const pilotBackend: DecisionBackend = { ...backend, ask: async () => ({ answers: { decision: { label: "a", confidence: 0.9 } }, ms: 1, inputTokens: 1 }) };
+	const undecided = { ...fresh[0], overrides: {} };
+	applyGates(undecided);
+	const refusal = await runPilot(undecided, [], pilotBackend).then(() => "", String);
+	check(refusal.includes("skip turn"), "pilot refuses a record whose skip-turn gate is undecided");
 	const outcome = await runPilot(fresh[0], [{ input: "x", logged: "a" }, { input: "y", logged: "uninstalled" }, { input: " ", logged: "a" }], pilotBackend);
 	check(typeof outcome.result === "object" && outcome.result.outsideLabels === 1, "pilot drops samples whose logged pick is outside the labels");
 	check(typeof outcome.result === "object" && outcome.result.emptyInputs === 1 && outcome.result.samples === 1, "pilot drops samples with an empty input");
@@ -243,7 +199,7 @@ function fullMatrix(cases: BenchCase[], make: (decider: RunResult["decider"], i:
 {
 	const benchDir = join(root, "bench", "x");
 	const cases: BenchCase[] = Array.from({ length: PILOT_CASES + HOLDOUT_CASES }, (_, i) => ({ id: `k${i}`, split: i < PILOT_CASES ? "pilot" : "holdout", input: `case ${i}`, reference: "a", referenceSource: "blind human" }));
-	const record = { ...buildRecords(classified, backend)[0], class: "llm closed choice" as const, pilot: { passed: true }, question: { kind: "choice" as const, instructions: "pick", labels: { a: "", b: "" }, input: "text", reference: "human" } };
+	const record = { ...buildRecords(units)[0], class: "llm closed choice" as const, pilot: { passed: true }, question: { kind: "choice" as const, instructions: "pick", labels: { a: "", b: "" }, input: "text", reference: "human" } };
 	writeBench(record, cases, benchDir);
 	const contractPath = join(benchDir, "contract.json");
 	const contract = JSON.parse(readFileSync(contractPath, "utf8"));

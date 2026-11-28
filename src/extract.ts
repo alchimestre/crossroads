@@ -11,7 +11,6 @@ export type Unit = {
 	location: string;
 	heading: string;
 	excerpt: string; // identity text: what a human would recognise as the decision point
-	context: string; // what the classifier reads
 	options?: Record<string, string>;
 	occurrences?: Occurrences;
 	endLine?: number; // code units: last line of the matched statement
@@ -23,129 +22,11 @@ export type Pick = { kind: string; choice: string; input?: string; session?: str
 
 const IGNORED = /(^|\/)(node_modules|\.git|\.scratch|dist|build|vendor|forks)\//;
 const TEST_FILE = /\/(tests?|__tests__|spec|fixtures)\/|\.(test|spec)\.[jt]sx?$|\/test_[^/]*\.py$|_test\.py$|\/conftest\.py$/;
-const MIN_BLOCK_CHARS = 20;
 const MIN_CONDITION_ITEMS = 2;
-const MAX_CONTEXT_CHARS = 6_000;
 const SAMPLES_PER_KIND = 5;
-
-const LEXICON =
-	/\b(decide|choose|pick|whether|prefer|otherwise|unless)\b|\b(if|when) (the )?(user|task|request)\b|\b\w+ or \w+\b/i;
-const LIST_ITEM = /^\s*([-*+]|\d+\.)\s+|^\s*\|/;
-const CONDITION_LEAD = /^(\*\*[^*]{1,60}\*\*:?|`[^`]{1,60}`[^:.]{0,40}:|[^:.`]{1,40}:)\s|^(when|if|only when|unless)\b|^[^,.]{1,40},\s*(only )?(when|if|unless)\b/i;
-const HEADING = /^(#+)\s*(.*)/;
-const BOLD_LEAD = /^\*\*[^*]{1,60}(\*\*:|:\*\*)\s/;
 
 export function listFiles(root: string, pattern: string): string[] {
 	return globSync(pattern, { cwd: root }).filter((path) => !IGNORED.test(`/${path}`)).sort();
-}
-
-export function promptFiles(root: string): string[] {
-	const patterns = ["**/SKILL.md", "**/agents/*.md", "**/rules/*.md", "**/AGENTS.md", "**/CLAUDE.md"];
-	return [...new Set(patterns.flatMap((pattern) => listFiles(root, pattern)))].sort();
-}
-
-export function promptUnits(root: string, installedAgentDirs: string[] = [], installedSkills: Record<string, string> = {}): Unit[] {
-	const units: Unit[] = [];
-	for (const path of promptFiles(root)) {
-		for (const block of markdownBlocks(readFileSync(join(root, path), "utf8"))) {
-			if (!block.list && (block.text.length <= MIN_BLOCK_CHARS || !LEXICON.test(block.text))) continue;
-			units.push({
-				source: "prompt text",
-				class: "prompt instruction",
-				location: `${path}:${block.line}`,
-				heading: block.heading,
-				excerpt: block.text,
-				context: `${block.heading}\n${block.text}`,
-			});
-		}
-	}
-	return [...units, ...routingUnits(root, installedAgentDirs, installedSkills)];
-}
-
-type Block = { heading: string; text: string; line: number; list: boolean };
-type Group = { starts: number[]; end: number; items: string[]; list: boolean };
-type Span = Omit<Block, "heading">;
-
-// shortcut: lists and paragraphs only; nested list levels flatten into the parent list.
-export function markdownBlocks(markdown: string): Block[] {
-	const lines = markdown.split("\n");
-	const blocks: Block[] = [];
-	const trail: string[] = [];
-	let sectionStart = frontmatterEnd(lines);
-	let groups: Group[] = [];
-	let fenced = false;
-	let group: Group | undefined;
-	const flush = () => {
-		if (group) groups.push(group);
-		group = undefined;
-	};
-	const closeSection = (end: number) => {
-		flush();
-		blocks.push(...sectionBlocks(trail.filter(Boolean).join(" > "), lines.slice(sectionStart, end), sectionStart, groups));
-		groups = [];
-	};
-	for (let index = sectionStart; index < lines.length; index++) {
-		const line = lines[index];
-		if (line.startsWith("```")) fenced = !fenced;
-		if (fenced || line.startsWith("```")) continue;
-		const heading = line.match(HEADING);
-		if (heading) {
-			closeSection(index);
-			trail.length = heading[1].length - 1;
-			trail[heading[1].length - 1] = heading[2].trim();
-			sectionStart = index + 1;
-			continue;
-		}
-		if (!line.trim()) {
-			flush();
-			continue;
-		}
-		const isItem = LIST_ITEM.test(line);
-		if (group && isItem !== group.list && !(group.list && /^\s+/.test(line))) flush();
-		group ??= { starts: [], end: index + 1, items: [], list: isItem };
-		group.end = index + 1;
-		if (isItem || !group.list) {
-			group.items.push(line.trim());
-			group.starts.push(index + 1);
-		} else group.items[group.items.length - 1] += ` ${line.trim()}`;
-	}
-	closeSection(lines.length);
-	return blocks;
-}
-
-// sectionLines start at 0-based document index `offset`; groups carry 1-based document lines.
-function sectionBlocks(heading: string, sectionLines: string[], offset: number, groups: Group[]): Block[] {
-	const spans: Span[] = [];
-	const boldLead = (group: Group) => !group.list && BOLD_LEAD.test(group.items[0]);
-	// Group end is 1-based, so sectionLines[end - offset] is the first line after it.
-	const blankGap = (before: Group, after: Group) => sectionLines.slice(before.end - offset, after.starts[0] - 1 - offset).every((row) => !row.trim());
-	for (let index = 0; index < groups.length; ) {
-		let run = index;
-		while (run < groups.length && boldLead(groups[run]) && (run === index || blankGap(groups[run - 1], groups[run]))) run++;
-		if (run - index < MIN_CONDITION_ITEMS) {
-			spans.push(...groupSpans(groups[index]));
-			index++;
-			continue;
-		}
-		const paragraphs = groups.slice(index, run);
-		spans.push({ text: paragraphs.map((paragraph) => paragraph.items.join(" ")).join("\n"), line: paragraphs[0].starts[0], list: true });
-		index = run;
-	}
-	return spans.map((span) => ({ heading, ...span }));
-}
-
-function groupSpans(group: Group): Span[] {
-	if (!group.list) return [{ text: group.items.join(" "), line: group.starts[0], list: false }];
-	const items = group.items.map((item) => item.replace(LIST_ITEM, ""));
-	const conditional = items.filter((item) => CONDITION_LEAD.test(item)).length;
-	if (conditional >= MIN_CONDITION_ITEMS) return [{ text: group.items.join("\n"), line: group.starts[0], list: true }];
-	return group.items.map((item, offset) => ({ text: item, line: group.starts[offset], list: false }));
-}
-
-function frontmatterEnd(lines: string[]): number {
-	if (lines[0] !== "---") return 0;
-	const close = lines.indexOf("---", 1);
-	return close === -1 ? 0 : close + 1;
 }
 
 export function description(markdown: string): string | undefined {
@@ -180,14 +61,12 @@ export function routingUnits(root: string, installedAgentDirs: string[] = [], in
 }
 
 export function catalogUnit(kind: string, location: string, options: Record<string, string>): Unit {
-	const lines = Object.entries(options).map(([name, text]) => `- ${name}: ${text}`);
 	return {
 		source: location === "session" ? "session" : "prompt text",
 		class: "llm closed choice",
 		location,
 		heading: `${kind} routing`,
 		excerpt: `Choose which ${kind} handles the request.`,
-		context: `Choose which ${kind} handles the request, from:\n${lines.join("\n")}`.slice(0, MAX_CONTEXT_CHARS),
 		options,
 	};
 }
@@ -329,6 +208,5 @@ function codeUnit(matches: Match[], m: Match, source: Source, unitClass: Crossro
 		endLine: m.range.end.line + 1,
 		heading: fn?.text.split("\n")[0].trim() ?? relative(".", m.file),
 		excerpt: m.text.split("\n")[0].trim(),
-		context: (fn?.text ?? m.text).slice(0, MAX_CONTEXT_CHARS),
 	};
 }

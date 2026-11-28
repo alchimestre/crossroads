@@ -1,6 +1,6 @@
 # crossroads
 
-Finds closed-choice decisions in a repo's prompts, harness code, product code and session history that a decision model (Jev) could make instead of an LLM call or a keyword rule. It ranks them, pilots the top ones against real picks and benchmarks a passed pilot against the current decider.
+Finds closed-choice decisions in a repo's harness code, product code, routing catalogs and session history that a decision model (Jev) could make instead of an LLM call or a keyword rule. It keeps those where a confident answer skips a whole turn or call, pilots them against real picks and benchmarks a passed pilot against the current decider.
 
 | Path | What it is |
 |---|---|
@@ -15,7 +15,7 @@ Finds closed-choice decisions in a repo's prompts, harness code, product code an
 |---|---|
 | `bun` | `brew install oven-sh/bun/bun` |
 | `ast-grep` | `brew install ast-grep` |
-| `TYPESAFE_API_KEY` | environment variable |
+| `TYPESAFE_API_KEY` | environment variable; `pilot` and `bench-run` only |
 
 ## Use
 

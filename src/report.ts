@@ -4,11 +4,11 @@ import { gateStatus, pilotReady } from "./records.ts";
 const EXCERPT_CHARS = 300;
 
 export function renderReport(records: CandidateRecord[], diff: RunDiff | null, summary: string): string {
-	const candidates = records.filter((record) => record.band === "candidate" && gateStatus(record) !== "fail");
+	const passed = records.filter((record) => gateStatus(record) === "pass");
 	const sections: Array<[string, CandidateRecord[]]> = [
-		["Ranked", candidates.filter(pilotReady)],
-		["Not pilot-ready", candidates.filter((record) => !pilotReady(record))],
-		["Review band (crossroads p 0.3–0.7)", records.filter((record) => record.band === "review" && gateStatus(record) !== "fail")],
+		["Ranked", passed.filter(pilotReady)],
+		["Not pilot-ready", passed.filter((record) => !pilotReady(record))],
+		["Undecided", records.filter((record) => gateStatus(record) === "unknown")],
 		["Rejected appendix", records.filter((record) => gateStatus(record) === "fail")],
 	];
 	const lines = [`# Crossroads report`, "", summary, "", ...renderDiff(diff)];
@@ -36,7 +36,6 @@ function renderRecord(record: CandidateRecord, position: number): string[] {
 		.map(([name, gate]) => `${name}: ${gate.status}`)
 		.join(", ");
 	const failed = Object.entries(record.gates).filter(([, gate]) => gate.status !== "pass");
-	const verdict = record.verdict === null ? "unclassified" : `p=${record.verdict.toFixed(2)}`;
 	const occurrences = record.occurrences ? `${record.occurrences.count}` : "unknown";
 	const pilot = typeof record.pilot === "string" ? record.pilot : JSON.stringify(record.pilot);
 	const evidence = [record.churn == null ? "" : `${record.churn} commits changed these lines`, record.branchesOnAnswer ? "code branches on the LLM answer" : ""].filter(Boolean);
@@ -44,7 +43,7 @@ function renderRecord(record: CandidateRecord, position: number): string[] {
 		`### ${position}. \`${record.id}\` ${record.class}: ${record.heading}`,
 		"",
 		`- Where: ${record.locations.join(", ")}`,
-		`- Crossroads ${verdict}; occurrences: ${occurrences}; question kind: ${record.question.kind}`,
+		`- Occurrences: ${occurrences}; question kind: ${record.question.kind}`,
 		...(evidence.length ? [`- Evidence: ${evidence.join("; ")}`] : []),
 		`- Gates: ${gates}`,
 		...failed.map(([name, gate]) => `  - ${name}: ${gate.reason}`),

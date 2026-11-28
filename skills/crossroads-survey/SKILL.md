@@ -1,17 +1,17 @@
 ---
 name: crossroads-survey
-description: "Use when asked where a decision model (Jev or another) could replace an LLM or a keyword rule: surveys a repo's prompts, harness code, product code and session history for closed-choice picks, ranks them, pilots the top ones and writes benchmark directories."
+description: "Use when asked where a decision model (Jev or another) could replace an LLM or a keyword rule: surveys a repo's harness code, product code, routing catalogs and session history for closed-choice picks, gates them on whether an answer skips a turn, ranks them, pilots the top ones and writes benchmark directories."
 ---
 
 You find crossroads and rank them. You never build the gate that replaces one.
 
-A crossroads is any place where an agent or program has to decide which path to take based on what it reads. The gates then judge whether a decision model could take that decision: a closed set of options, each case judged on its own, and not reliably decidable by a regex or script.
+A crossroads is any place where an agent or program has to decide which path to take based on what it reads. It is worth replacing only when a confident answer skips a whole agent turn, spawn, tool call or LLM call: that is the `skip turn` gate, and it comes first.
 
 # Inputs
 
 - **Target**: a repo path. Missing: the current directory.
 - **Session history**: yes or no. Missing: yes.
-- `TYPESAFE_API_KEY` in the environment. Unset: report `BLOCKED: TYPESAFE_API_KEY unset` and stop.
+- `TYPESAFE_API_KEY` in the environment, for `pilot` and `bench-run` only. Unset at that point: report `BLOCKED: TYPESAFE_API_KEY unset` and stop. The survey sends nothing to a model.
 - `ast-grep` on `PATH`. Missing: `brew install ast-grep`.
 
 `$crossroads` below is the root of the crossroads repo.
@@ -55,7 +55,8 @@ bun "$crossroads/src/survey.ts" survey <target> --picks <target>/.scratch/crossr
 ```
 
 3. Read `<target>/.scratch/crossroads/<date>/report.md` and report the top 5 of "Ranked", then "Not pilot-ready", with the reason each is not pilot-ready.
-4. Draft the question for every record under "Not pilot-ready": read the code or prompt at each `Where`, then set `question.instructions`, a one-line criterion per label and `question.input` on the record's line in `candidates.jsonl`. Set `question.reference` only when transcripts or logs hold the right answer; never invent one. Leave the question empty when the text holds no single closed pick, and list those records with the reason. Rerun `report`.
+4. Decide `skip turn` for every record under "Undecided": read the code at each `Where` and work out whether a confident answer would skip a whole turn, spawn or tool call, or whether the decision sits inside a turn that runs anyway. Give the user your verdict and reason per record, set `overrides["skip turn"]` to what the user confirms, and rerun `report`.
+5. Draft the question for every record under "Not pilot-ready": read the code at each `Where`, then set `question.kind`, `question.instructions`, a one-line criterion per label and `question.input` on the record's line in `candidates.jsonl`. Set `question.reference` only when transcripts or logs hold the right answer; never invent one. Leave the question empty when the code holds no single closed pick, and list those records with the reason. Rerun `report`.
 
 Output stays in `<target>/.scratch/crossroads/`. The survey adds `.scratch/` to the target's `.git/info/exclude` when git doesn't already ignore it; it never edits `.gitignore`.
 
@@ -64,12 +65,17 @@ Output stays in `<target>/.scratch/crossroads/`. The survey adds `.scratch/` to 
 | Section | Holds |
 |---|---|
 | Changed since last run | New, gone and moved record ids |
-| Ranked | Candidates (crossroads p ≥ 0.7) with a complete decision contract, no failed gate |
-| Not pilot-ready | Candidates missing part of their contract |
-| Review band | Crossroads p 0.3–0.7: a human decides |
+| Ranked | Every gate passed and the decision contract is complete |
+| Not pilot-ready | Every gate passed; part of the contract is missing |
+| Undecided | A gate is unknown: `skip turn` has no verdict, or the fallback was rejected |
 | Rejected appendix | Any gate failed |
 
-Rank order: all gates pass, then class (LLM closed choice, prompt instruction, harness branch, rule pretending to judge), then transcript occurrences, then line churn (commits that changed the matched code), then crossroads probability.
+| Gate | Pass | Unknown |
+|---|---|---|
+| `skip turn` | An LLM call in code whose answer the code branches on: a confident answer skips the call and takes that branch | Any other LLM call, a routing catalog or a code branch, until `overrides["skip turn"]` is set |
+| `fallback` | `fallback.accepted` is `true` | `fallback.accepted` is `false` |
+
+Rank order: all gates pass, then class (LLM closed choice, harness branch, rule pretending to judge), then transcript occurrences, then line churn (commits that changed the matched code).
 
 An LLM call with an enum schema (`z.enum`, `Literal[...]`, JSON `enum`) gets its `question.labels` from the schema; add each label's criterion by hand.
 
@@ -81,10 +87,9 @@ Edit the record's line in `candidates.jsonl`, then run `bun "$crossroads/src/sur
 |---|---|
 | `fallback.accepted` | `true` by default; `false` once a human rejects the proposed fallback |
 | `question` | `instructions`, `labels` (label → one-line criterion), `input` (what the model sees), `reference` (where the right answer comes from) |
-| `overrides` | `{"<gate>": "pass"}` or `"fail"` where the classifier is wrong |
-| `crossroads` | `true`: a real crossroads, moves to the candidate sections whatever its p. `false`: not one, rejected. Also the label for piloting the crossroads question itself |
+| `overrides` | `{"skip turn": "pass"}` or `"fail"`; `{"<any name>": "fail"}` rejects a record for another reason, such as a security check |
 
-Never set an override, `crossroads` or `fallback.accepted: false` yourself: ask the user.
+Never set an override or `fallback.accepted: false` yourself: ask the user.
 
 # Pilot
 
@@ -140,7 +145,5 @@ Set these in `bench/<id>/contract.json` before running the matrix:
 - Code extraction covers Python and TypeScript only.
 - Schema labels and the branch-on-answer test read the enclosing function only: a module-level schema or an answer passed to another function is missed.
 - Line churn is unknown for a file with uncommitted edits: commit before surveying.
-- The `state sufficient` and `egress` gates are classifier guesses from the code or prompt, not from real inputs: check egress yourself before a pilot sends data.
-- The `crossroads` verdict ranks blind-labelled units only moderately: AUC about 0.74 on prompt text and 0.62 on code, from 37 units. Read it as an ordering for review, not as a cut-off.
-- Prompt units show the classifier their heading and their own text. Do not widen that to the whole section: units next to a decision then score as decisions, and held-out AUC drops.
-- Measure an extraction or wording change on units labelled blind, before their verdicts are seen. Relabelling units the verdict disagrees with fits the labels to the classifier and inflates AUC.
+- No gate checks what the input holds: check egress yourself before a pilot sends data.
+- Decisions written as prose in prompts, skills or rule files are not extracted.

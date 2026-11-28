@@ -37,12 +37,7 @@ export interface DecisionBackend {
 }
 
 export const CONFIDENCE_FLOOR = 0.7;
-const CHARS_PER_TOKEN = 4;
 const YES_CUTOFF = 0.5;
-
-export function estimateTokens(text: string): number {
-	return Math.ceil(text.length / CHARS_PER_TOKEN);
-}
 
 export function effectiveConfidence(kind: QuestionKind, answer: Answer | undefined): number | undefined {
 	if (!answer) return undefined;

@@ -1,4 +1,4 @@
-// Crossroads survey CLI. Run: bun src/crossroads/survey.ts <command> ...
+// Crossroads survey CLI. Run: bun src/survey.ts <command> ...
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, globSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -7,17 +7,16 @@ import { jevBackend } from "./backend.ts";
 import type { BenchCase } from "./bench.ts";
 import { readJsonl, runCase, scoreBenchDir, writeBench } from "./bench.ts";
 import type { Pick } from "./extract.ts";
-import { attachPicks, codeUnits, lineChurn, promptUnits } from "./extract.ts";
+import { attachPicks, codeUnits, lineChurn, routingUnits } from "./extract.ts";
 import type { Sample } from "./pilot.ts";
 import { runPilot } from "./pilot.ts";
 import type { CandidateRecord, RunDiff } from "./records.ts";
-import { applyHumanEdits, buildRecords, carryForward, classify, diffRuns, gateStatus, rank } from "./records.ts";
+import { applyGates, buildRecords, carryForward, diffRuns, gateStatus, rank } from "./records.ts";
 import { renderReport } from "./report.ts";
 
-const CONCURRENCY = 8;
 const RUNS_DIR = join(".scratch", "crossroads");
 const USAGE = `usage:
-  survey <target-repo> [--picks picks.jsonl]   extract, classify, rank; writes <target>/.scratch/crossroads/<date>/
+  survey <target-repo> [--picks picks.jsonl]   extract, gate, rank; writes <target>/.scratch/crossroads/<date>/
   report <run-dir>                             re-apply human edits in candidates.jsonl and regenerate report.md
   pilot <run-dir> <id> <samples.jsonl>         pilot one pilot-ready record
   bench <run-dir> <id> <cases.jsonl>           write bench/<id>/ for a record that passed its pilot
@@ -44,29 +43,22 @@ async function survey(args: string[]): Promise<void> {
 	const target = resolve(args[0] ?? ".");
 	const picksPath = flag(args, "--picks");
 	const picks = picksPath ? readJsonl<Pick>(picksPath) : [];
-	const units = attachPicks([...promptUnits(target, installedAgentDirs(target), installedSkills(target)), ...codeUnits(target)], picks);
-	const backend = jevBackend();
-	const classified = await classify(backend, units, CONCURRENCY);
-	const failures = classified.filter((item) => item.error);
-	if (failures.length === classified.length && failures.length) throw new Error(`every classification failed: ${failures[0].error}`);
+	const units = attachPicks([...routingUnits(target, installedAgentDirs(target), installedSkills(target)), ...codeUnits(target)], picks);
 	const runsRoot = join(target, RUNS_DIR);
 	const runDir = join(runsRoot, new Date().toISOString().slice(0, 10));
 	const previousDir = previousRun(runsRoot, runDir);
 	const previous = previousDir ? loadRecords(previousDir) : [];
 	const stateDir = existsSync(join(runDir, "candidates.jsonl")) ? runDir : previousDir;
 	const state = stateDir === previousDir ? previous : loadRecords(runDir);
-	const labelledIds = new Set(state.filter((record) => record.crossroads !== undefined).map((record) => record.id));
-	const records = buildRecords(classified, backend, new Set(state.map((record) => record.id)), labelledIds, (unit) => lineChurn(target, unit));
+	const records = buildRecords(units, (unit) => lineChurn(target, unit));
 	carryForward(records, state);
 	excludeScratch(target);
-	const firstError = failures[0] ? ` First failure: ${failures[0].error}.` : "";
-	const summary = `${units.length} units extracted from ${target}; ${classified.length - failures.length} classified, ${failures.length} failed;${firstError} ${records.length} records above the review floor.`;
+	const summary = `${units.length} units extracted from ${target}; ${records.length} records.`;
 	saveRun(runDir, records, previousDir ? diffRuns(records, previous) : null, summary);
 	console.log(`${summary}\n${join(runDir, "report.md")}`);
 }
 
 function saveRun(runDir: string, records: CandidateRecord[], diff: RunDiff | null, summary = `${records.length} records.`): void {
-	records.forEach(applyHumanEdits);
 	const ranked = rank(records);
 	mkdirSync(runDir, { recursive: true });
 	writeFileSync(join(runDir, "candidates.jsonl"), ranked.map((record) => JSON.stringify(record)).join("\n") + "\n");
@@ -93,8 +85,11 @@ function bench([runDir, id, casesPath]: string[]): void {
 	console.log(benchDir);
 }
 
+// Gates are recomputed on load, so a pilot never trusts a stale gate stored in the file.
 function loadRecords(runDir: string): CandidateRecord[] {
-	return readJsonl<CandidateRecord>(join(runDir, "candidates.jsonl"));
+	const records = readJsonl<CandidateRecord>(join(runDir, "candidates.jsonl"));
+	records.forEach(applyGates);
+	return records;
 }
 
 function findRecord(records: CandidateRecord[], id: string): CandidateRecord {

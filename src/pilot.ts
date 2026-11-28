@@ -26,7 +26,7 @@ export function stratify(samples: Sample[], size = PILOT_SAMPLES): Sample[] {
 }
 
 export async function runPilot(record: CandidateRecord, samples: Sample[], backend: DecisionBackend): Promise<PilotOutcome> {
-	if (!pilotReady(record)) throw new Error(`${record.id} is not pilot-ready: complete question.instructions, labels, input, reference and accept the fallback`);
+	if (!pilotReady(record)) throw new Error(`${record.id} is not pilot-ready: every gate must pass (skip turn first), and question.instructions, labels, input and reference must be set`);
 	const labels = record.question.kind === "yes_no" ? new Set(["yes", "no"]) : new Set(Object.keys(record.question.labels ?? {}));
 	const withInput = samples.filter((sample) => sample.input.trim() !== "");
 	const usable = withInput.filter((sample) => labels.has(sample.human ?? sample.logged ?? ""));
