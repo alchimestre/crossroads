@@ -157,6 +157,7 @@ Set these in `bench/<id>/contract.json` before running the matrix:
 - A digit answer counts as a branch only when compared with two or more distinct digits or indexed into a dict of two or more integer keys; a single threshold is not a choice.
 - A whole-answer comparison with one literal that is not yes/no (`if result != "Objective not met"`) does not count as a branch when the call has no labels: set `overrides["skip turn"]` if it decides.
 - A comparison on a response field named like metadata (`status`, `type`, `role`, `stop_reason`), written as `.field` or `["field"]`, does not count as a branch, even when that field holds the answer.
+- An answer checked for membership in a constant collection (`if answer in CHOICE_LETTERS`) passes `skip turn` even when the check only validates format: read the consumer before trusting it.
 - The `security` gate reads names only: reject a security check with a neutral name through `overrides.security`.
 - Line churn is unknown for a file with uncommitted edits: commit before surveying.
 - No gate checks what the input holds: check egress yourself before a pilot sends data.
