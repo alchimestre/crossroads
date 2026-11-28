@@ -154,7 +154,7 @@ function llmCallUnits(matches: Match[]): Unit[] {
 function llmCallUnit(matches: Match[], m: Match): Unit {
 	const unit = codeUnit(matches, m, HARNESS_PATH.test(m.file) ? "harness code" : "other repo", "llm closed choice");
 	const scope = scopeText(matches, m);
-	const labels = schemaLabels(scope);
+	const labels = schemaLabels(scope, m.text);
 	unit.branchesOnAnswer = branchesOnAnswer(scope, m.text);
 	if (labels.length >= MIN_CONDITION_ITEMS) unit.options = Object.fromEntries(labels.map((label) => [label, ""]));
 	return unit;
@@ -164,18 +164,24 @@ function scopeText(matches: Match[], m: Match): string {
 	return enclosing(matches, m)?.text ?? m.text;
 }
 
-const LABEL_SCHEMA = /z\.enum\(\s*\[([^\]]*)\]|Literal\[([^\]]*)\]|["']?enum["']?\s*[:=]\s*\[([^\]]*)\]/;
+const LABEL_SCHEMA = String.raw`z\.enum\(\s*\[([^\]]*)\]|Literal\[([^\]]*)\]|["']?enum["']?\s*[:=]\s*\[([^\]]*)\]`;
+const NAMED_SCHEMA = new RegExp(String.raw`\b(\w+)\s*=\s*(?:${LABEL_SCHEMA})`, "g");
 const QUOTED = /(["'`])((?:\\.|(?!\1).)*)\1/g;
 
-// shortcut: reads the first enum schema inside the enclosing function; a schema declared at module level is missed, follow the identifier when that costs labels.
-export function schemaLabels(code: string): string[] {
-	const schema = code.match(LABEL_SCHEMA);
-	const members = schema?.[1] ?? schema?.[2] ?? schema?.[3] ?? "";
+// Labels come only from an enum schema the call receives: written inside the call, or bound to a name the call passes.
+// shortcut: a name bound outside the enclosing function is missed, follow the identifier when that costs labels.
+export function schemaLabels(scope: string, call: string): string[] {
+	const inline = call.match(new RegExp(LABEL_SCHEMA));
+	const passed = [...scope.matchAll(NAMED_SCHEMA)].find((named) => new RegExp(`\\b${named[1]}\\b`).test(call));
+	const members = inline?.slice(1).find(Boolean) ?? passed?.slice(2).find(Boolean) ?? "";
 	return [...members.matchAll(QUOTED)].map((quoted) => quoted[2]);
 }
 
 const ASSIGNED_NAME = /(?:(\w+)|\{\s*(\w+)[^}]*\})\s*(?::[^=\n]+)?=\s*(?:await\s+)?$/;
+const ANSWER_PATH = String.raw`(?:\??\.\w+(?:\(\))?|\[[^\]\n]*\])*`;
+const LITERAL = String.raw`(?:["'\`\d]|(?:true|false|True|False)\b)`;
 
+// A branch is a comparison of the answer with a literal, a membership test, or a switch/match on it; a truthiness or None check is not.
 // shortcut: follows the variable the call is assigned to, by name, inside the enclosing function; an answer returned raw or passed on is not seen, trace data flow when recall matters.
 export function branchesOnAnswer(scope: string, call: string): boolean {
 	const callStart = scope.indexOf(call);
@@ -184,7 +190,8 @@ export function branchesOnAnswer(scope: string, call: string): boolean {
 	const name = assigned?.[1] ?? assigned?.[2];
 	if (!name) return false;
 	const afterCall = scope.slice(callStart + call.length);
-	const branchOnName = new RegExp(`\\b(if|elif|switch|match|while|case)\\b[^\\n]*\\b${name}\\b|\\b${name}\\b[^\\n;]*?(===?|!==?|\\bin\\b|\\.(includes|startsWith|startswith|test)\\()`);
+	const answer = `\\b${name}\\b${ANSWER_PATH}`;
+	const branchOnName = new RegExp(`${answer}\\s*[=!]==?\\s*${LITERAL}|${answer}\\s+(?:not\\s+)?in\\s*[[({]|\\b(?:switch|match)\\s*\\(?\\s*${answer}`);
 	return branchOnName.test(afterCall);
 }
 

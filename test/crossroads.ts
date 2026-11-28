@@ -59,10 +59,13 @@ check(units.some((unit) => unit.class === "llm closed choice" && unit.location.s
 	check(Object.keys(triage?.options ?? {}).join() === "billing,technical" && triage?.branchesOnAnswer === true, "an enum schema supplies the labels; a branch on the answer is seen");
 	check(!units.some((unit) => unit.location.startsWith("draft.ts")), "an LLM call whose answer is returned raw is not extracted");
 	check(units.find((unit) => unit.location.startsWith("classify.py"))?.branchesOnAnswer === true, "a compared Python answer is seen as a branch through extraction");
-	check(schemaLabels("x: Literal['spam', 'ham']").join() === "spam,ham" && schemaLabels("no schema").length === 0, "Literal members are read as labels");
+	check(schemaLabels("", "llm(prompt, Literal['spam', 'ham'])").join() === "spam,ham", "an enum schema written inside the call supplies the labels");
+	check(schemaLabels("def run(mode: Literal['bash', 'node']):\n    run(prompt=p, mode=mode)", "run(prompt=p, mode=mode)").length === 0, "an enum on a parameter the call does not receive as a schema supplies no labels");
 	const call = "llm({ prompt })";
 	check(branchesOnAnswer(`const { label } = await ${call};\nswitch (label) {}`, call), "a destructured answer that is switched on counts as branched");
 	check(!branchesOnAnswer(`const reply = await ${call};\nreturn reply;`, call), "an answer returned raw is not a branch");
+	check(!branchesOnAnswer(`images = ${call}\nif images:\n    pass\nif images is not None:\n    pass`, call), "a truthiness or None check on the answer is not a branch");
+	check(branchesOnAnswer(`out = ${call}\nreturn out.strip().lower() in ("yes", "y")`, call), "a membership test on the normalised answer counts as branched");
 	const repo = mkdtempSync(join(tmpdir(), "crossroads-churn-"));
 	const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: repo });
 	git("init", "-q");
@@ -110,6 +113,8 @@ check(Object.keys(triageRecord.gates)[0] === "skip turn" && gateStatus(triageRec
 const triageUnit = units.find((unit) => unit.location.startsWith("triage.ts"))!;
 const [unbranched] = buildRecords([{ ...triageUnit, branchesOnAnswer: false }]);
 check(unbranched.gates["skip turn"].status === "unknown", "an LLM call whose answer drives no branch leaves skip turn undecided");
+const [guard] = buildRecords([{ ...triageUnit, location: "lib/promptInjectionGuard.ts:1" }]);
+check(gateStatus(guard) === "fail" && guard.gates.security.status === "fail", "a security term in the path fails the record even when skip turn passes");
 check(routingRecord.gates["skip turn"].status === "unknown" && merged.gates["skip turn"].status === "unknown", "a routing pick or a code branch leaves skip turn undecided");
 check(gateStatus(rank(records)[0]) === "pass" && rank(records)[0].class === "llm closed choice", "an LLM call that passes its gates ranks first");
 

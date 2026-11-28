@@ -30,6 +30,7 @@ const P95 = 0.95;
 const MIN_LABELS = 2;
 export const SKIP_TURN = "skip turn";
 const CODE_SOURCES: Source[] = ["harness code", "other repo"];
+const SECURITY_TERM = /inject|guard|auth(?!or)|permission|secur|sanitiz|moderat|credential|password|secret/i;
 export const CLASS_ORDER: CrossroadsClass[] = ["llm closed choice", "prompt instruction", "harness branch", "rule pretending to judge"];
 export const LLM_CLASSES: CrossroadsClass[] = ["llm closed choice", "prompt instruction"];
 
@@ -99,7 +100,7 @@ export function proposeFallback(unitClass: CrossroadsClass): string {
 
 // Gates are derived from the record alone, so a human edit to `fallback` or `overrides` takes effect on the next report.
 export function applyGates(record: CandidateRecord): void {
-	record.gates = { [SKIP_TURN]: skipTurnGate(record), fallback: fallbackGate(record) };
+	record.gates = { [SKIP_TURN]: skipTurnGate(record), security: securityGate(record), fallback: fallbackGate(record) };
 	for (const [name, status] of Object.entries(record.overrides)) record.gates[name] = { status, reason: "human override" };
 }
 
@@ -109,6 +110,13 @@ function skipTurnGate(record: CandidateRecord): Gate {
 	const llmCallInCode = record.class === "llm closed choice" && CODE_SOURCES.includes(record.source);
 	if (llmCallInCode && record.branchesOnAnswer) return { status: "pass", reason: "a confident answer skips the LLM call and takes the branch the code already has" };
 	return { status: "unknown", reason: `does a confident answer skip a whole turn, spawn or tool call? Set overrides["${SKIP_TURN}"]` };
+}
+
+// shortcut: names only (path, function signature, call); a security check with a neutral name passes, reject it with overrides.security.
+function securityGate(record: CandidateRecord): Gate {
+	const term = [...record.locations, record.heading, record.excerpt].join("\n").match(SECURITY_TERM)?.[0];
+	if (term) return { status: "fail", reason: `"${term}" in the path, function or call: security and permission checks are never replaced` };
+	return { status: "pass", reason: "no security term in the path, function or call" };
 }
 
 function fallbackGate(record: CandidateRecord): Gate {

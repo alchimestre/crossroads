@@ -70,10 +70,11 @@ Output stays in `<target>/.scratch/crossroads/`. The survey adds `.scratch/` to 
 | Undecided | A gate is unknown: `skip turn` has no verdict, or the fallback was rejected |
 | Rejected appendix | Any gate failed |
 
-| Gate | Pass | Unknown |
+| Gate | Pass | Otherwise |
 |---|---|---|
-| `skip turn` | An LLM call in code whose answer the code branches on: a confident answer skips the call and takes that branch | Any other LLM call, a routing catalog or a code branch, until `overrides["skip turn"]` is set |
-| `fallback` | `fallback.accepted` is `true` | `fallback.accepted` is `false` |
+| `skip turn` | An LLM call in code whose answer the code compares with a literal, tests for membership or switches on: a confident answer skips the call and takes that branch | Unknown for any other LLM call, a routing catalog or a code branch, until `overrides["skip turn"]` is set |
+| `security` | No security term in the path, function signature or call | Fail on a term such as `auth`, `guard`, `inject`, `permission`, `secret` |
+| `fallback` | `fallback.accepted` is `true` | Unknown when `fallback.accepted` is `false` |
 
 Rank order: all gates pass, then class (LLM closed choice, harness branch, rule pretending to judge), then transcript occurrences, then line churn (commits that changed the matched code).
 
@@ -144,6 +145,8 @@ Set these in `bench/<id>/contract.json` before running the matrix:
 - Transcript picks use today's routing catalog, not the one live at each pick.
 - Code extraction covers Python and TypeScript only.
 - Schema labels and the branch-on-answer test read the enclosing function only: a module-level schema or an answer passed to another function is missed.
+- A truthiness check on the answer (`if (result.isSpam)`) does not count as a branch: set `overrides["skip turn"]` for a boolean answer.
+- The `security` gate reads names only: reject a security check with a neutral name through `overrides.security`.
 - Line churn is unknown for a file with uncommitted edits: commit before surveying.
 - No gate checks what the input holds: check egress yourself before a pilot sends data.
 - Decisions written as prose in prompts, skills or rule files are not extracted.
