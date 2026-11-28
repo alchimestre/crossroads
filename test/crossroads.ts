@@ -45,6 +45,7 @@ writeFileSync(join(root, "extensions", "gate.ts"), "export function gate(event: 
 writeFileSync(join(root, "classify.py"), "def route(client, message):\n    out = client.chat(messages=[{'role': 'user', 'content': 'Answer yes or no: ' + message.body}])\n    return out == 'yes'\n");
 writeFileSync(join(root, "triage.ts"), 'export async function triage(llm: Function, ticket: string) {\n\tconst Team = z.enum(["billing", "technical"]);\n\tconst answer = await llm({ prompt: ticket, schema: Team });\n\tif (answer === "billing") return 1;\n\treturn 2;\n}\n');
 writeFileSync(join(root, "draft.ts"), "export async function draft(llm: Function, ticket: string) {\n\tconst reply = await llm({ prompt: ticket });\n\treturn reply;\n}\n");
+writeFileSync(join(root, "grade.py"), "def grade(model, messages):\n    response = model.invoke(messages)\n    letter = response.content.strip()\n    if letter in LETTERS:\n        return 1\n");
 mkdirSync(join(root, "test"));
 writeFileSync(join(root, "test", "fixture.ts"), "export function fixture(event: { prompt: string }) {\n\tif (/urgent/i.test(event.prompt)) return 'fast';\n}\n");
 
@@ -67,6 +68,8 @@ check(units.some((unit) => unit.class === "llm closed choice" && unit.location.s
 	check(!branchesOnAnswer(`images = ${call}\nif images:\n    pass\nif images is not None:\n    pass`, call), "a truthiness or None check on the answer is not a branch");
 	check(branchesOnAnswer(`out = ${call}\nreturn out.strip().lower() in ("yes", "y")`, call), "a membership test on the normalised answer counts as branched");
 	check(!branchesOnAnswer(`const msg = await ${call};\nif (msg.stop_reason === 'tool_use') run();`, call), "a comparison on response metadata is not a branch on the answer");
+	check(units.find((unit) => unit.location.startsWith("grade.py"))?.branchesOnAnswer === true, "a positional invoke(messages) call is extracted; a branch on a variable assigned from the answer is seen");
+	check(!branchesOnAnswer(`const msg = await ${call};\nconst reason = msg.stop_reason;\nif (reason === 'tool_use') run();`, call), "a variable assigned from response metadata is not followed");
 	const repo = mkdtempSync(join(tmpdir(), "crossroads-churn-"));
 	const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: repo });
 	git("init", "-q");
@@ -114,6 +117,8 @@ check(Object.keys(triageRecord.gates)[0] === "skip turn" && gateStatus(triageRec
 const triageUnit = units.find((unit) => unit.location.startsWith("triage.ts"))!;
 const [unbranched] = buildRecords([{ ...triageUnit, branchesOnAnswer: false }]);
 check(unbranched.gates["skip turn"].status === "unknown", "an LLM call whose answer drives no branch leaves skip turn undecided");
+const sameCall = buildRecords([triageUnit, { ...triageUnit, location: "other.ts:9", branchesOnAnswer: false }]);
+check(sameCall.length === 2 && sameCall[0].gates["skip turn"].status === "pass" && sameCall[1].gates["skip turn"].status === "unknown", "two call sites with the same first line stay apart when only one branches on its answer");
 const [guard] = buildRecords([{ ...triageUnit, location: "lib/promptInjectionGuard.ts:1" }]);
 check(gateStatus(guard) === "fail" && guard.gates.security.status === "fail", "a security term in the path fails the record even when skip turn passes");
 check(routingRecord.gates["skip turn"].status === "unknown" && merged.gates["skip turn"].status === "unknown", "a routing pick or a code branch leaves skip turn undecided");

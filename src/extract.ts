@@ -91,7 +91,7 @@ export function attachPicks(units: Unit[], picks: Pick[]): Unit[] {
 const TEXT_SUBJECT = /\b\w*(prompt|message|assignment|instruction|request|task|text|content|body|title|description|comment|query)s?\b/i;
 const JUDGING_TEST = /\.test\(|re\.(search|match|fullmatch)\(|\.match\(|\.includes\(|\bin\s+[A-Z_]{2,}|\bin\s*[[({]|[=!]==?\s*["'`]|\.startsWith\(|\.endswith\(|\.startswith\(|\.lower\(\)|\.toLowerCase\(\)/;
 const CLOSED_ANSWER = /response_format|json_schema|z\.enum|Literal\[|generateObject|tool_choice|yes or no|one of:|respond with only|classify|[=!]==?\s*["'](yes|no|true|false)["']/i;
-const PROMPT_ARGUMENT = /\b(messages|prompt|system)\s*[:=]/;
+const PROMPT_ARGUMENT = /\b(messages|prompt|system)\s*[:=]|^[\w.]+\.a?invoke\(\s*(messages|prompt)\b/;
 const HARNESS_PATH = /^(extensions|hooks)\//;
 
 const LANGUAGES = [
@@ -192,8 +192,10 @@ export function branchesOnAnswer(scope: string, call: string): boolean {
 	const name = assigned?.[1] ?? assigned?.[2];
 	if (!name) return false;
 	const afterCall = scope.slice(callStart + call.length);
-	const answer = `\\b${name}\\b${ANSWER_PATH}`;
-	const branchOnName = new RegExp(`${answer}\\s*[=!]==?\\s*${LITERAL}|${answer}\\s+(?:not\\s+)?in\\s*[[({]|\\b(?:switch|match)\\s*\\(?\\s*${answer}`, "g");
+	const aliasOfAnswer = new RegExp(`\\b(\\w+)\\s*=\\s*${name}\\b${ANSWER_PATH}\\s*;?\\s*$`, "gm");
+	const aliases = [...afterCall.matchAll(aliasOfAnswer)].filter((alias) => !RESPONSE_METADATA.test(alias[0])).map((alias) => alias[1]);
+	const answer = `\\b(?:${[name, ...aliases].join("|")})\\b${ANSWER_PATH}`;
+	const branchOnName = new RegExp(`${answer}\\s*[=!]==?\\s*${LITERAL}|${answer}\\s+(?:not\\s+)?in\\s*(?:[[({]|[A-Z_]{2,})|\\b(?:switch|match)\\s*\\(?\\s*${answer}`, "g");
 	return [...afterCall.matchAll(branchOnName)].some((branch) => !RESPONSE_METADATA.test(branch[0]));
 }
 
