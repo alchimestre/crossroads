@@ -126,6 +126,7 @@ const [exactCheck, prefixCheck, errorCheck, wordSearch] = buildRecords([
 	{ ...branch, excerpt: "if (/refund|money back/i.test(text)) {" },
 ]);
 check([exactCheck, prefixCheck, errorCheck].every((record) => record.gates["judges text"].status === "fail") && wordSearch.gates["judges text"].status === "pass", "typeof, prefix and error-message checks fail the judges-text gate; a case-insensitive word search passes it");
+check(!branchesOnAnswer(`const response = await ${"llm({ prompt: p })"};\nif (response.choices.length === 0) throw new Error();`, "llm({ prompt: p })"), "an empty-response length check is not a branch on the answer");
 const triageRecord = records.find((record) => record.locations[0].startsWith("triage.ts"))!;
 const routingRecord = records.find((record) => record.heading === "agent routing")!;
 check(Object.keys(triageRecord.gates)[0] === "skip turn" && gateStatus(triageRecord) === "pass", "skip turn is the first gate; an LLM call whose answer the code branches on passes it, with the fallback accepted by default");
