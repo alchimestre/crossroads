@@ -43,7 +43,9 @@ async function survey(args: string[]): Promise<void> {
 	const target = resolve(args[0] ?? ".");
 	const picksPath = flag(args, "--picks");
 	const picks = picksPath ? readJsonl<Pick>(picksPath) : [];
-	const units = attachPicks([...routingUnits(target, installedAgentDirs(target), installedSkills(target)), ...codeUnits(target)], picks);
+	// Machine-wide agent and skill catalogs are routing decisions of this harness, not of the target; only transcript picks can decide them.
+	const catalogs = picks.length ? routingUnits(target, installedAgentDirs(target), installedSkills(target)) : routingUnits(target);
+	const units = attachPicks([...catalogs, ...codeUnits(target)], picks);
 	const runsRoot = join(target, RUNS_DIR);
 	const runDir = join(runsRoot, new Date().toISOString().slice(0, 10));
 	const previousDir = previousRun(runsRoot, runDir);

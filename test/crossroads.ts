@@ -119,8 +119,15 @@ const records = buildRecords(units, () => CHURN);
 const branch = units.find((unit) => unit.class === "harness branch")!;
 const [merged] = buildRecords([branch, { ...branch, location: "extensions/other.ts:2" }], () => CHURN);
 check(merged.locations.length === 2 && merged.churn === CHURN, "identical excerpts in two files merge into one record; churn lands on the record");
-const [exactCheck, wordSearch] = buildRecords([{ ...branch, excerpt: 'if (typeof content === "string") return content;' }, { ...branch, excerpt: "if (/refund|money back/i.test(text)) {" }]);
-check(exactCheck.gates["judges text"].status === "fail" && wordSearch.gates["judges text"].status === "pass", "a typeof or exact check fails the judges-text gate; a word search passes it");
+const [exactCheck, prefixCheck, errorCheck, wordSearch] = buildRecords([
+	{ ...branch, excerpt: 'if (typeof content === "string") return content;' },
+	{ ...branch, excerpt: 'if text.startswith("Thought:"):' },
+	{ ...branch, excerpt: 'if (err?.message?.includes("timeout")) {' },
+	{ ...branch, excerpt: "if (/refund|money back/i.test(text)) {" },
+]);
+check([exactCheck, prefixCheck, errorCheck].every((record) => record.gates["judges text"].status === "fail") && wordSearch.gates["judges text"].status === "pass", "typeof, prefix and error-message checks fail the judges-text gate; a case-insensitive word search passes it");
+const [plainCall] = buildRecords([{ ...branch, class: "llm closed choice", source: "other repo", options: undefined, branchesOnAnswer: false }]);
+check(plainCall.gates["skip turn"].status === "fail", "an LLM call with neither a branch on its answer nor labels fails skip turn");
 const triageRecord = records.find((record) => record.locations[0].startsWith("triage.ts"))!;
 const routingRecord = records.find((record) => record.heading === "agent routing")!;
 check(Object.keys(triageRecord.gates)[0] === "skip turn" && gateStatus(triageRecord) === "pass", "skip turn is the first gate; an LLM call whose answer the code branches on passes it, with the fallback accepted by default");

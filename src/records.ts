@@ -31,8 +31,12 @@ const MIN_LABELS = 2;
 export const SKIP_TURN = "skip turn";
 const CODE_SOURCES: Source[] = ["harness code", "other repo"];
 const SECURITY_TERM = /inject|guard|auth(?!or)|permission|secur|sanitiz|moderat|credential|password|secret/i;
-const TEXT_SEARCH = /\.test\(|re\.(search|match|fullmatch|findall)\(|\.match\(|\.includes\(|\.startsWith\(|\.startswith\(|\.endsWith\(|\.endswith\(|\bin\s+\w/;
-const WORDY_PATTERN = /(["'`/])[^"'`\n]*[A-Za-z]{3,}[^"'`\n]*\1/;
+const TEXT_SEARCH = /\.test\(|re\.(search|match|fullmatch|findall)\(|\.match\(|\.includes\(|\bin\s+\w/;
+const CASE_FOLDED = /\/[a-z]*i[a-z]*\.test\(|\.lower\(\)|\.toLowerCase\(\)|re\.I\b|re\.IGNORECASE/;
+const WORDY_PATTERN = /(["'`/])[^"'`\n]*\b[A-Za-z]{3,}\b[^"'`\n]*\1/;
+const ANCHORED_PATTERN = /\/\^|\$\/[a-z]*\.test\(/;
+const PROGRAM_TEXT = /\b(?:err|error|lastError|exc|exception|e)\??\.message\b|\btypeof\b|\.startsWith\(|\.endsWith\(|\.startswith\(|\.endswith\(/;
+const ERROR_FILE = /(?:^|\/)errors?\.\w+:/;
 const JUDGES_TEXT = "judges text";
 export const CLASS_ORDER: CrossroadsClass[] = ["llm closed choice", "prompt instruction", "harness branch", "rule pretending to judge"];
 export const LLM_CLASSES: CrossroadsClass[] = ["llm closed choice", "prompt instruction"];
@@ -115,6 +119,8 @@ export function applyGates(record: CandidateRecord): void {
 function skipTurnGate(record: CandidateRecord): Gate {
 	const llmCallInCode = record.class === "llm closed choice" && CODE_SOURCES.includes(record.source);
 	if (llmCallInCode && record.branchesOnAnswer) return { status: "pass", reason: "a confident answer skips the LLM call and takes the branch the code already has" };
+	const unlabelled = !Object.keys(record.question.labels ?? {}).length;
+	if (llmCallInCode && unlabelled) return { status: "fail", reason: "no closed answer: the code neither branches on the answer nor declares labels" };
 	return { status: "unknown", reason: `does a confident answer skip a whole turn, spawn or tool call? Set overrides["${SKIP_TURN}"]` };
 }
 
@@ -129,12 +135,14 @@ function fallbackGate(record: CandidateRecord): Gate {
 	return record.fallback.accepted ? { status: "pass", reason: "proposed fallback accepted" } : { status: "unknown", reason: "fallback rejected by a human" };
 }
 
-// A code branch is a candidate only when it searches text for words; typeof, exact equality and membership in a list of codes check
-// values that code produced, where a rule is already the right tool.
-// shortcut: reads the condition's first line only; a word search on program output (an error message) still passes, reject it by override.
+// A code branch judges text only when it searches case-insensitively for a word; exact, anchored, prefix or typeof checks and
+// searches in error messages test values code produced, where a rule is already the right tool.
+// shortcut: reads the condition's first line only; a case-folded word search on program output still passes, reject it by override.
 function judgesTextGate(record: CandidateRecord): Gate {
-	if (TEXT_SEARCH.test(record.excerpt) && WORDY_PATTERN.test(record.excerpt)) return { status: "pass", reason: "searches text for words" };
-	return { status: "fail", reason: "exact check on a value code produced: a rule is the right tool" };
+	const programText = PROGRAM_TEXT.test(record.excerpt) || ANCHORED_PATTERN.test(record.excerpt) || record.locations.every((location) => ERROR_FILE.test(location));
+	const wordSearch = TEXT_SEARCH.test(record.excerpt) && CASE_FOLDED.test(record.excerpt) && WORDY_PATTERN.test(record.excerpt);
+	if (wordSearch && !programText) return { status: "pass", reason: "searches text case-insensitively for words" };
+	return { status: "fail", reason: "exact, prefix or type check on a value code produced: a rule is the right tool" };
 }
 
 export function gateStatus(record: CandidateRecord): GateStatus {
