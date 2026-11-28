@@ -1,0 +1,11 @@
+{
+  "name": "crossroads",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./backend": "./src/backend.ts"
+  },
+  "scripts": {
+    "test": "bun test/crossroads.ts"
+  }
+}

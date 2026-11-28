@@ -4,14 +4,14 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DecisionBackend, Question } from "../src/crossroads/backend.ts";
-import { effectiveConfidence, isFallback } from "../src/crossroads/backend.ts";
-import type { BenchCase, RunResult } from "../src/crossroads/bench.ts";
-import { HOLDOUT_CASES, PILOT_CASES, runCase, scoreBench, writeBench } from "../src/crossroads/bench.ts";
-import { attachPicks, branchesOnAnswer, codeUnits, lineChurn, markdownBlocks, promptUnits, routingUnits, schemaLabels } from "../src/crossroads/extract.ts";
-import type { Classified } from "../src/crossroads/records.ts";
-import { applyHumanEdits, buildRecords, carryForward, gateStatus, rank, recordId } from "../src/crossroads/records.ts";
-import { runPilot } from "../src/crossroads/pilot.ts";
+import type { DecisionBackend, Question } from "../src/backend.ts";
+import { effectiveConfidence, isFallback } from "../src/backend.ts";
+import type { BenchCase, RunResult } from "../src/bench.ts";
+import { HOLDOUT_CASES, PILOT_CASES, runCase, scoreBench, writeBench } from "../src/bench.ts";
+import { attachPicks, branchesOnAnswer, codeUnits, lineChurn, markdownBlocks, promptUnits, routingUnits, schemaLabels } from "../src/extract.ts";
+import type { Classified } from "../src/records.ts";
+import { applyHumanEdits, buildRecords, carryForward, gateStatus, rank, recordId } from "../src/records.ts";
+import { runPilot } from "../src/pilot.ts";
 
 function check(condition: unknown, label: string): void {
 	if (!condition) throw new Error(`FAIL ${label}`);

@@ -14,7 +14,7 @@ A crossroads is any place where an agent or program has to decide which path to 
 - `TYPESAFE_API_KEY` in the environment. Unset: report `BLOCKED: TYPESAFE_API_KEY unset` and stop.
 - `ast-grep` on `PATH`. Missing: `brew install ast-grep`.
 
-`$toolbox` below is this repo's root.
+`$crossroads` below is the root of the crossroads repo.
 
 # Survey
 
@@ -51,7 +51,7 @@ with open(out, "w") as f:
 2. Run the survey:
 
 ```sh
-bun "$toolbox/src/crossroads/survey.ts" survey <target> --picks <target>/.scratch/crossroads/picks.jsonl
+bun "$crossroads/src/survey.ts" survey <target> --picks <target>/.scratch/crossroads/picks.jsonl
 ```
 
 3. Read `<target>/.scratch/crossroads/<date>/report.md` and report the top 5 of "Ranked", then "Not pilot-ready", with the reason each is not pilot-ready.
@@ -75,7 +75,7 @@ An LLM call with an enum schema (`z.enum`, `Literal[...]`, JSON `enum`) gets its
 
 # Human edits
 
-Edit the record's line in `candidates.jsonl`, then run `bun "$toolbox/src/crossroads/survey.ts" report <run-dir>`. Edits carry forward to later runs by `id`.
+Edit the record's line in `candidates.jsonl`, then run `bun "$crossroads/src/survey.ts" report <run-dir>`. Edits carry forward to later runs by `id`.
 
 | Field | Edit |
 |---|---|
@@ -91,7 +91,7 @@ Never set an override, `crossroads` or `fallback.accepted: false` yourself: ask 
 Only for a record in "Ranked". Write `samples.jsonl`, one `{"input", "logged"}` line per real pick; for transcript-backed routing, take them from `picks.jsonl`. Then:
 
 ```sh
-bun "$toolbox/src/crossroads/survey.ts" pilot <run-dir> <id> samples.jsonl
+bun "$crossroads/src/survey.ts" pilot <run-dir> <id> samples.jsonl
 ```
 
 - It takes 30 samples, at least 3 per label where the data allows.
@@ -103,7 +103,7 @@ bun "$toolbox/src/crossroads/survey.ts" pilot <run-dir> <id> samples.jsonl
 Only after a pilot pass. Write `cases.jsonl` with the 30 pilot samples (`"split": "pilot"`) and 70 fresh cases (`"split": "holdout"`). Every holdout `reference` is labelled blind, without seeing either decider's answer: by the user (`"referenceSource": "blind human"`), or, when the user asks, by two agents from different model families given only the label definitions (`"referenceSource": "blind agent"`). Where the two families split, the user labels the case if the model also falls back; otherwise replace the case. The current decider must not be one of those agents; `score` names the holdout reference sources. Then:
 
 ```sh
-bun "$toolbox/src/crossroads/survey.ts" bench <run-dir> <id> cases.jsonl
+bun "$crossroads/src/survey.ts" bench <run-dir> <id> cases.jsonl
 ```
 
 ## Current decider
