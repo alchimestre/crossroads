@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import type { DecisionBackend } from "./backend.ts";
 import { BackendError, decidedLabel, isFallback } from "./backend.ts";
 import type { CandidateRecord, Contract } from "./records.ts";
-import { DEFAULT_BUDGET_MS, LLM_CLASSES, percentile95 } from "./records.ts";
+import { DEFAULT_BUDGET_MS, LLM_CLASSES, percentile95, readJsonl } from "./records.ts";
 import { MAX_FALLBACK_RATE } from "./pilot.ts";
 
 export type BenchCase = { id: string; split: "pilot" | "holdout"; input: string; reference: string; referenceSource: string; fallbackAnswer?: string };
@@ -45,10 +45,6 @@ function loadBench(benchDir: string): { contract: BenchContract; cases: BenchCas
 	latencyBudget(contract);
 	const cases = readJsonl<BenchCase>(join(benchDir, "cases.jsonl"));
 	return { contract, cases };
-}
-
-export function readJsonl<T>(path: string): T[] {
-	return readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as T);
 }
 
 // Answers one case with one decider; the model falls back to fallbackDecider when set, else to the current decider.

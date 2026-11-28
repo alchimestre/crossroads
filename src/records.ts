@@ -1,6 +1,5 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readJsonl } from "./bench.ts";
 import { createHash } from "node:crypto";
 import type { Question } from "./backend.ts";
 import type { CrossroadsClass, Occurrences, Proposal, Source, Unit } from "./extract.ts";
@@ -255,4 +254,8 @@ export function writeVerdicts(target: string, records: CandidateRecord[]): void 
 	const edited = [...records.filter(humanEdited), ...absent];
 	if (!edited.length && !existsSync(path)) return;
 	writeFileSync(path, edited.map((record) => JSON.stringify(record)).join("\n") + (edited.length ? "\n" : ""));
+}
+
+export function readJsonl<T>(path: string): T[] {
+	return readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as T);
 }

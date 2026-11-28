@@ -5,13 +5,13 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { jevBackend } from "./backend.ts";
 import type { BenchCase } from "./bench.ts";
-import { readJsonl, runCase, scoreBenchDir, writeBench } from "./bench.ts";
+import { runCase, scoreBenchDir, writeBench } from "./bench.ts";
 import type { CallGraph, GraphGaps, Pick } from "./extract.ts";
 import { attachPicks, cleanCommit, codeUnits, lineChurn, parseGraphGaps, routingUnits } from "./extract.ts";
 import type { Sample } from "./pilot.ts";
 import { pickSnippet, runPilot } from "./pilot.ts";
 import type { CandidateRecord, RunDiff } from "./records.ts";
-import { applyGates, buildRecords, carryForward, diffRuns, gateStatus, rank, readVerdicts, VERDICTS_FILE, writeVerdicts } from "./records.ts";
+import { applyGates, buildRecords, carryForward, diffRuns, gateStatus, rank, readJsonl, readVerdicts, VERDICTS_FILE, writeVerdicts } from "./records.ts";
 import { renderReport } from "./report.ts";
 
 const RUNS_DIR = join(".scratch", "crossroads");
