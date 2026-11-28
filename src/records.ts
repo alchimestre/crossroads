@@ -48,12 +48,12 @@ export function percentile95(values: number[]): number | undefined {
 	return sorted[Math.min(sorted.length - 1, Math.ceil(P95 * sorted.length) - 1)];
 }
 
-// Merges identical normalised excerpts into one record. Call sites that differ on branching stay apart:
+// Merges units with the same normalised excerpt in the same enclosing function. Call sites that differ on branching stay apart:
 // merged, a call whose answer drives no branch would inherit the other's skip-turn pass.
 export function buildRecords(units: Unit[], churnOf: (unit: Unit) => number | null = () => null): CandidateRecord[] {
 	const records = new Map<string, CandidateRecord>();
 	for (const unit of units) {
-		const identity = unit.branchesOnAnswer ? `${unit.excerpt}\nbranches on answer` : unit.excerpt;
+		const identity = `${unit.heading}\n${unit.excerpt}${unit.branchesOnAnswer ? "\nbranches on answer" : ""}`;
 		const id = recordId(unit.source, identity);
 		const existing = records.get(id);
 		if (existing) {
