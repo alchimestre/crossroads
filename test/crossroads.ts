@@ -126,8 +126,6 @@ const [exactCheck, prefixCheck, errorCheck, wordSearch] = buildRecords([
 	{ ...branch, excerpt: "if (/refund|money back/i.test(text)) {" },
 ]);
 check([exactCheck, prefixCheck, errorCheck].every((record) => record.gates["judges text"].status === "fail") && wordSearch.gates["judges text"].status === "pass", "typeof, prefix and error-message checks fail the judges-text gate; a case-insensitive word search passes it");
-const [plainCall] = buildRecords([{ ...branch, class: "llm closed choice", source: "other repo", options: undefined, branchesOnAnswer: false }]);
-check(plainCall.gates["skip turn"].status === "fail", "an LLM call with neither a branch on its answer nor labels fails skip turn");
 const triageRecord = records.find((record) => record.locations[0].startsWith("triage.ts"))!;
 const routingRecord = records.find((record) => record.heading === "agent routing")!;
 check(Object.keys(triageRecord.gates)[0] === "skip turn" && gateStatus(triageRecord) === "pass", "skip turn is the first gate; an LLM call whose answer the code branches on passes it, with the fallback accepted by default");

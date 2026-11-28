@@ -119,8 +119,6 @@ export function applyGates(record: CandidateRecord): void {
 function skipTurnGate(record: CandidateRecord): Gate {
 	const llmCallInCode = record.class === "llm closed choice" && CODE_SOURCES.includes(record.source);
 	if (llmCallInCode && record.branchesOnAnswer) return { status: "pass", reason: "a confident answer skips the LLM call and takes the branch the code already has" };
-	const unlabelled = !Object.keys(record.question.labels ?? {}).length;
-	if (llmCallInCode && unlabelled) return { status: "fail", reason: "no closed answer: the code neither branches on the answer nor declares labels" };
 	return { status: "unknown", reason: `does a confident answer skip a whole turn, spawn or tool call? Set overrides["${SKIP_TURN}"]` };
 }
 
