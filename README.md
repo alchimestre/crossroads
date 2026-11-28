@@ -68,7 +68,7 @@ bun test/crossroads.ts
 
 | Gate | Passes when | Otherwise |
 |---|---|---|
-| `skip turn` | Code compares the LLM answer with a literal, a constant set or a `switch` | Unknown until overridden |
+| `skip turn` | An LLM call in code whose answer the code compares with a literal, a constant set or a `switch` | Unknown for other LLM calls, routing catalogs and code branches until overridden |
 | `security` | No security term in path, function or call | Fails |
 | `fallback` | `fallback.accepted` is `true` | Unknown |
 | `judges text` | Code branch searches text case-insensitively for a word | Fails; code branches only |
