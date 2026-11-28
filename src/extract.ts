@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { globSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 
 export type Source = "prompt text" | "harness code" | "session" | "other repo";
@@ -106,7 +106,7 @@ export function codeUnits(root: string): Unit[] {
 		const files = listFiles(root, language.glob).filter((path) => !TEST_FILE.test(`/${path}`));
 		if (!files.length) return [];
 		const matches = astMatches(root, language, files);
-		return [...branchUnits(matches), ...llmCallUnits(matches)];
+		return [...branchUnits(matches), ...llmCallUnits(root, matches)];
 	});
 }
 
@@ -143,19 +143,21 @@ function branchUnits(matches: Match[]): Unit[] {
 		});
 }
 
-function llmCallUnits(matches: Match[]): Unit[] {
+function llmCallUnits(root: string, matches: Match[]): Unit[] {
 	return matches
 		.filter((m) => m.ruleId === "call" && PROMPT_ARGUMENT.test(m.text))
 		.filter((m) => CLOSED_ANSWER.test(scopeText(matches, m)) || branchesOnAnswer(scopeText(matches, m), m.text))
 		.filter((m, index, calls) => !calls.some((outer, j) => j !== index && outer.file === m.file && outer.text.length > m.text.length && outer.text.includes(m.text)))
-		.map((m) => llmCallUnit(matches, m));
+		.map((m) => llmCallUnit(root, matches, m));
 }
 
-function llmCallUnit(matches: Match[], m: Match): Unit {
+function llmCallUnit(root: string, matches: Match[], m: Match): Unit {
 	const unit = codeUnit(matches, m, HARNESS_PATH.test(m.file) ? "harness code" : "other repo", "llm closed choice");
 	const scope = scopeText(matches, m);
-	const labels = schemaLabels(scope, m.text);
-	unit.branchesOnAnswer = branchesOnAnswer(scope, m.text);
+	const branches = answerBranches(scope, m.text);
+	unit.branchesOnAnswer = branches.length > 0;
+	const schema = schemaLabels(scope, m.text);
+	const labels = schema.length >= MIN_CONDITION_ITEMS ? schema : [...new Set(constantLabels(root, m.file, branches))];
 	if (labels.length >= MIN_CONDITION_ITEMS) unit.options = Object.fromEntries(labels.map((label) => [label, ""]));
 	return unit;
 }
@@ -177,6 +179,35 @@ export function schemaLabels(scope: string, call: string): string[] {
 	return [...members.matchAll(QUOTED)].map((quoted) => quoted[2]);
 }
 
+const CONSTANT_NAME = /\b[A-Z][A-Z0-9_]+\b/g;
+const PYTHON_IMPORT = /^from\s+([\w.]+)\s+import\s+(\([^)]*\)|.*)$/gm;
+
+// Labels from the upper-case constants the code compares the answer with, read where their module defines them.
+// shortcut: follows one Python `from x import NAME` by walking up from the file; TS imports and re-exports are missed, add them when they cost labels.
+export function constantLabels(root: string, file: string, branches: string[]): string[] {
+	const source = readFileSync(join(root, file), "utf8");
+	const names = new Set(branches.flatMap((branch) => branch.match(CONSTANT_NAME) ?? []));
+	return [...names].flatMap((name) => {
+		const value = (source.match(constantDefinition(name)) ?? importedDefinition(root, file, source, name))?.[1] ?? "";
+		return [...value.matchAll(QUOTED)].map((quoted) => quoted[2]);
+	});
+}
+
+function constantDefinition(name: string): RegExp {
+	return new RegExp(`^(?:export\\s+)?(?:const\\s+)?${name}\\s*(?::[^=\\n]+)?=\\s*([[({][^\\])}]*[\\])}]|["'][^"'\\n]*["'])`, "m");
+}
+
+function importedDefinition(root: string, file: string, source: string, name: string): RegExpMatchArray | null {
+	const imported = [...source.matchAll(PYTHON_IMPORT)].find((line) => new RegExp(`\\b${name}\\b`).test(line[2]));
+	if (!imported) return null;
+	const modulePath = `${imported[1].replace(/^\.+/, "").replaceAll(".", "/")}.py`;
+	for (let dir = dirname(file); ; dir = dirname(dir)) {
+		const candidate = join(root, dir, modulePath);
+		if (existsSync(candidate)) return readFileSync(candidate, "utf8").match(constantDefinition(name));
+		if (dirname(dir) === dir) return null;
+	}
+}
+
 const ASSIGNED_NAME = /(?:(\w+)|\{\s*(\w+)[^}]*\})\s*(?::[^=\n]+)?=\s*(?:await\s+)?$/;
 const ANSWER_PATH = String.raw`(?:\??\.\w+(?:\(\))?|\[[^\]\n]*\])*`;
 const LITERAL = String.raw`(?:["'\`\d]|(?:true|false|True|False)\b)`;
@@ -186,17 +217,21 @@ const RESPONSE_METADATA = /\.(stop_reason|stopReason|finish_reason|finishReason|
 // nor is a test of response metadata such as stop_reason, which says how the call ended, not what it answered.
 // shortcut: follows the variable the call is assigned to, by name, inside the enclosing function; an answer returned raw or passed on is not seen, trace data flow when recall matters.
 export function branchesOnAnswer(scope: string, call: string): boolean {
+	return answerBranches(scope, call).length > 0;
+}
+
+function answerBranches(scope: string, call: string): string[] {
 	const callStart = scope.indexOf(call);
-	if (callStart === -1) return false;
+	if (callStart === -1) return [];
 	const assigned = scope.slice(0, callStart).match(ASSIGNED_NAME);
 	const name = assigned?.[1] ?? assigned?.[2];
-	if (!name) return false;
+	if (!name) return [];
 	const afterCall = scope.slice(callStart + call.length);
 	const aliasOfAnswer = new RegExp(`\\b(\\w+)\\s*=\\s*${name}\\b${ANSWER_PATH}\\s*;?\\s*$`, "gm");
 	const aliases = [...afterCall.matchAll(aliasOfAnswer)].filter((alias) => !RESPONSE_METADATA.test(alias[0])).map((alias) => alias[1]);
 	const answer = `\\b(?:${[name, ...aliases].join("|")})\\b${ANSWER_PATH}`;
 	const branchOnName = new RegExp(`${answer}\\s*[=!]==?\\s*${LITERAL}|${answer}\\s+(?:not\\s+)?in\\s*(?:[[({]|[A-Z_]{2,})|(?:\\b[A-Z_]{2,}|["'][^"'\\n]*["'])\\s+(?:not\\s+)?in\\s+${answer}|\\b(?:switch|match)\\s*\\(?\\s*${answer}`, "g");
-	return [...afterCall.matchAll(branchOnName)].some((branch) => !RESPONSE_METADATA.test(branch[0]));
+	return [...afterCall.matchAll(branchOnName)].map((branch) => branch[0]).filter((branch) => !RESPONSE_METADATA.test(branch));
 }
 
 // Commits that changed the unit's lines, the creating commit included; null outside git, for lines git cannot trace,

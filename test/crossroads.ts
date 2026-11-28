@@ -45,8 +45,9 @@ writeFileSync(join(root, "extensions", "gate.ts"), "export function gate(event: 
 writeFileSync(join(root, "classify.py"), "def route(client, message):\n    out = client.chat(messages=[{'role': 'user', 'content': 'Answer yes or no: ' + message.body}])\n    return out == 'yes'\n");
 writeFileSync(join(root, "triage.ts"), 'export async function triage(llm: Function, ticket: string) {\n\tconst Team = z.enum(["billing", "technical"]);\n\tconst answer = await llm({ prompt: ticket, schema: Team });\n\tif (answer === "billing") return 1;\n\treturn 2;\n}\n');
 writeFileSync(join(root, "draft.ts"), "export async function draft(llm: Function, ticket: string) {\n\tconst reply = await llm({ prompt: ticket });\n\treturn reply;\n}\n");
-writeFileSync(join(root, "grade.py"), "def grade(model, messages):\n    response = model.invoke(messages)\n    letter = response.content.strip()\n    if letter in LETTERS:\n        return 1\n");
-writeFileSync(join(root, "flow.py"), "def classify_flow(llm, query):\n    response = llm.invoke(\n        GenerationRequest(messages=[query]),\n    )\n    content = response.text.strip().lower()\n    if CHAT_CLASS in content:\n        return False\n    return True\n");
+writeFileSync(join(root, "labels.py"), 'LETTERS = ["A", "B", "C"]\n');
+writeFileSync(join(root, "grade.py"), "from labels import (\n    LETTERS,\n)\n\ndef grade(model, messages):\n    response = model.invoke(messages)\n    letter = response.content.strip()\n    if letter in LETTERS:\n        return 1\n");
+writeFileSync(join(root, "flow.py"), "CHAT_CLASS = \"chat\"\nSEARCH_CLASS = \"search\"\n\ndef classify_flow(llm, query):\n    response = llm.invoke(\n        GenerationRequest(messages=[query]),\n    )\n    content = response.text.strip().lower()\n    if CHAT_CLASS in content:\n        return False\n    if SEARCH_CLASS in content:\n        return True\n    return False\n");
 mkdirSync(join(root, "test"));
 writeFileSync(join(root, "test", "fixture.ts"), "export function fixture(event: { prompt: string }) {\n\tif (/urgent/i.test(event.prompt)) return 'fast';\n}\n");
 
@@ -71,6 +72,8 @@ check(units.some((unit) => unit.class === "llm closed choice" && unit.location.s
 	check(!branchesOnAnswer(`const msg = await ${call};\nif (msg.stop_reason === 'tool_use') run();`, call), "a comparison on response metadata is not a branch on the answer");
 	check(units.find((unit) => unit.location.startsWith("grade.py"))?.branchesOnAnswer === true, "a positional invoke(messages) call is extracted; a branch on a variable assigned from the answer is seen");
 	check(units.find((unit) => unit.location.startsWith("flow.py"))?.branchesOnAnswer === true, "a positional GenerationRequest call is extracted; a constant tested for membership in the answer is a branch");
+	check(Object.keys(units.find((unit) => unit.location.startsWith("flow.py"))?.options ?? {}).join() === "chat,search", "labels come from module-level constants the answer is compared with");
+	check(Object.keys(units.find((unit) => unit.location.startsWith("grade.py"))?.options ?? {}).join() === "A,B,C", "labels come from a constant imported from another module");
 	check(!branchesOnAnswer(`const msg = await ${call};\nconst reason = msg.stop_reason;\nif (reason === 'tool_use') run();`, call), "a variable assigned from response metadata is not followed");
 	const repo = mkdtempSync(join(tmpdir(), "crossroads-churn-"));
 	const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: repo });

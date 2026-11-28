@@ -145,6 +145,7 @@ Set these in `bench/<id>/contract.json` before running the matrix:
 - Transcript picks use today's routing catalog, not the one live at each pick.
 - Code extraction covers Python and TypeScript only.
 - Schema labels and the branch-on-answer test read the enclosing function only: a module-level schema or an answer passed to another function is missed.
+- Labels also come from upper-case constants the answer is compared with, defined in the same file or imported by one Python `from x import NAME`; TS imports are not followed.
 - A call with a positional prompt is extracted only as `.invoke(messages)`, `.invoke(prompt)` or `.invoke(<name>Request…)`; other calls need a `messages`, `prompt` or `system` keyword.
 - Call sites merge only when they share a first line, an enclosing function and the branch-on-answer result; record ids change when a call moves to a renamed function.
 - The answer is followed through one assignment (`text = response.content.strip()`), not further.
