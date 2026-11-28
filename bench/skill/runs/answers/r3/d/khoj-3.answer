@@ -1,0 +1,22 @@
+Check should_notify code.
+I found 5 records that need a verdict: none are Ranked, 1 is Not pilot-ready, and 4 are Undecided. I did not set any overrides. I ran the survey and read the code at `should_notify`. I did not read the code at the four Undecided records. Their verdicts rest on what the functions are named and what the survey excerpt shows.
+
+**Not pilot-ready**
+- `68519f19f024`, `src/khoj/routers/helpers.py:2506` (`should_notify`): pass. A confident answer would skip the LLM call. The code compares `response["decision"] == "Yes"` and the function returns on that result. Its current fallback on error, `return True`, matches the accepted "defer to the current decider" fallback.
+- It is not pilot-ready only because the proposed `input` is not accepted. Its labels are Yes/No, and the `reason` field is informational. I can't set `question.reference` because the survey ran without session history.
+
+**Undecided**
+- `0341f503f723`, `gpt.py:73` (`openai_send_message_to_model`): fail. It is a provider wrapper that forwards to `responses_completion_with_backoff`, which generates open text.
+- `df165c1a812c`, `grounding_agent.py:52` (`act`): fail. The model call produces an open-ended operator action for the agent loop, not a closed choice, and the loop's turn runs anyway.
+- `dbee8f83f55c`, `image/generate.py:210` (`generate_image_with_openai`): fail. It is an image-generation call with no decision in it.
+- `ce92d8c9a590`, `anthropic/utils.py:111` (`anthropic_completion_with_backoff`): fail. It is a provider streaming wrapper that produces open generation.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

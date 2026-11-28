@@ -1,0 +1,13 @@
+The truncation at line 281 doesn't affect the answer. I grepped the report's section headings. Ranked, Not pilot-ready and Undecided sit at lines 9–73, all inside the part I read. The cut-off was inside the Rejected appendix, which starts at line 74 and is not part of the requested JSON.
+
+The section counts match what I covered: Ranked has 0 records, Not pilot-ready has 1 and Undecided has 4. My earlier verdicts and JSON stand. I ran no further checks after that.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

@@ -1,0 +1,41 @@
+Survey ran. Ranked is empty, Not pilot-ready is empty, and 24 records are Undecided. I set no overrides and skipped steps 4 and 5's edits. I read the code at several Undecided records and judged the rest from their wrapper pattern. The 48 Rejected appendix records are not covered by the verdict map. The command ran as written with the `--graph` path, and no later check was needed because nothing was edited.
+
+My verdict is "fail" for all 24, and none is a skip-turn candidate:
+- **Records 4–16, 18 (Python SDK):** these are `interact`, `scrape_execute`, `start_agent` and `agent` wrappers that forward to the API. The "LLM call" is a pass-through with no closed choice.
+- **Record 1 (`types.ts:485`):** this is a zod schema definition (`mode: z.enum(["freeform", "directQuote"])`), not a decision.
+- **Records 2–3 (`llmExtract.ts`):** `generateText` and `generateObject` do open or schema-based extraction. The output is the product, so no turn is skipped.
+- **Records 17, 19–22 (example crawlers):**
+  - Each makes a per-page extraction call whose answer is either JSON data or the sentinel "Objective not met" (the `result != "Objective not met"` checks).
+  - The call also produces the data, so a confident answer replaces nothing.
+  - Record 21 (`select_urls_with_o1`) returns a URL list rather than a label, so there is no closed choice.
+- **Record 23 (`**/SKILL.md`):** skill routing happens inside a turn that runs anyway.
+- **Record 24 (`job-resources-analyzer.py:158`):** this is a substring bucketing of titles into categories. It is not an LLM call, and it skips no turn.
+
+```json
+{
+  "apps/api/src/controllers/v2/types.ts:485": "fail",
+  "apps/api/src/scraper/scrapeURL/transformers/llmExtract.ts:693": "fail",
+  "apps/api/src/scraper/scrapeURL/transformers/llmExtract.ts:1040": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:393": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:430": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:1656": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:1725": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/agent.py:119": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/agent.py:218": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:240": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:271": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:949": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:994": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/agent.py:119": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/agent.py:218": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/scrape.py:174": "fail",
+  "examples/deepseek-v3-crawler/deepseek-v3-crawler.py:121": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/scrape.py:302": "fail",
+  "examples/o1_web_crawler/o1_web_crawler.py:95": "fail",
+  "examples/sonnet_web_crawler/sonnet_web_crawler.py:99": "fail",
+  "examples/o1_web_extractor/o1_web_extractor.py:41": "fail",
+  "examples/mistral-small-3.1-crawler/mistral-small-3.1-crawler.py:207": "fail",
+  "**/SKILL.md": "fail",
+  "examples/job-resource-analyzer/job-resources-analyzer.py:158": "fail"
+}
+```

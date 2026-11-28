@@ -1,0 +1,39 @@
+I read the callers and flows for the Undecided records the review flagged, and none of the verdicts change.
+
+- **`_execute_tool`:** the flagged `ToolInvocation(...)` call builds an invocation and runs the tool. It is not an LLM decision, and the tool runs anyway.
+- **`_advance_loop`:** `prepare_step` is a user hook returning step options. It decides nothing about skipping a turn.
+- **`compact_history`:** this is open summarization with `tool_choice=NONE`. The code checks for an empty result or an error `stop_reason`, not a label.
+- **`generate_images_with_provider`:** this is a provider call. The branches only check for empty data.
+- **`suggested_questions._write`:** this is open generation, parsed as JSON into a question list.
+- **Gong `_fetch_transcript_page`:** the cursor-expiry check sits on an already-failed HTTP response. It only picks which exception to raise, and no LLM call or turn is skipped.
+- **`gateway/api.py` and `multi_llm.py`:** these forward raw provider calls and return the provider response unchanged. I did not read their callers beyond the excerpts, so these verdicts stay `fail` on that basis.
+- **The two passes:** `classify_is_search_flow` blocks the UI action behind its LLM call. `classify_section_relevance` is called per section, and its `NOT_RELEVANT` answer drops the section. A confident answer skips the LLM call in both cases.
+
+I ran no check, since I changed no files.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1363": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```

@@ -1,0 +1,44 @@
+Survey ran on 219 records. Ranked is empty, 2 records are Not pilot-ready and 20 are Undecided. I set no overrides and drafted no questions, so every pass or fail below is my verdict and the report still shows those records as unknown. Nothing was piloted or benchmarked, and I ran no check beyond the survey.
+
+**Ranked (0):** none.
+
+**Not pilot-ready (2):** both pass `skip turn` and all other gates. Both still have proposed `input`, and the second also has proposed `instructions`, that nobody has accepted.
+- `backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29` (`classify_is_search_flow`) is a standalone LLM call. Its answer is matched against `CHAT_CLASS` and `SEARCH_CLASS`, then picks search or chat flow in `search_backend.py:86`. A confident answer skips the call. Labels are chat and search.
+- `backend/onyx/secondary_llm_flows/document_filter.py:174` (`classify_section_relevance`) is a standalone LLM call. It parses a digit 0–3 and maps it to a `ContextExpansionType`, so a confident answer skips the call. Labels are NOT_RELEVANT, MAIN_SECTION_ONLY, INCLUDE_ADJACENT_SECTIONS and FULL_DOCUMENT.
+
+**Undecided (20):** I fail all 20.
+- The oxlint rules in `no-known-value-widening.ts` and `no-unsafe-dictionary-type.ts` are a `defineRule` false match, not an LLM call.
+- `tool_execution.py:514`, `compaction.py:370`, `runtime.py:1814`, `generation.py:50` and `suggested_questions.py:189` are open generation or tool dispatch. The decision sits inside a turn that runs anyway.
+- `gateway/api.py` (5 records), `multi_llm.py` (3 records) and `call_litellm.py:38` are provider wrappers, gateways, SDK forwarding or a debug script.
+- `**/SKILL.md` is a skill catalog with no code consumer and no transcript picks.
+- `gong/connector.py:192` searches an error message for "cursor has expired". The rubric fails that.
+- `session_loading.py:863` checks stored text for "generation was stopped" while rendering packets. No turn is skipped.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1480": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```
+
+The `gateway/api.py:1480` line number is a guess. I only saw the first 9 gateway lines (up to `:1234`) and the report line for record 10, `handle_anthropic_messages`, was cut off. The correct key for that record is its `Where` line in `report.md`, not the one I wrote.

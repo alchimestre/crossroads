@@ -1,0 +1,16 @@
+I checked the section headers of the whole report. Ranked, Not pilot-ready and Undecided all end at line 84, inside the part I had already read. Lines 270–398 are only the rest of the Rejected appendix, so my map is complete and unchanged.
+
+- **Ranked (0):** none.
+- **Not pilot-ready (1):** `evals/simple_evals/simpleqa_eval.py:158` is **pass**.
+- **Undecided (5):** **fail** for all five, for the reasons given above.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "pass",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "fail",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

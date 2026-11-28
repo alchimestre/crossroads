@@ -1,0 +1,27 @@
+Need to read the code for the 5 records.
+I read the code at each `Where`. The report lists 1 record under Not pilot-ready and 4 under Undecided; Ranked is empty. I did not set any overrides, so the verdicts below are mine. The survey ran (51 records, 5 not rejected). I ran no other checks and changed no files.
+
+**Not pilot-ready**
+- `68519f19f024`, `src/khoj/routers/helpers.py:2506`, `should_notify`. **Pass.**
+  - It is a standalone LLM call whose JSON `decision` is compared with `"Yes"` to decide whether to notify.
+  - A confident classifier answer would skip that whole call.
+  - It is not a security check.
+  - The existing fallback already returns `True` (notify) on failure.
+  - The survey proposes an `input` that is still unaccepted. The question has labels Yes/No, but I did not write per-label criteria or accept the proposed `input` this run.
+  - It is not pilot-ready until the user accepts those fields and logs at least 30 real picks.
+
+**Undecided**
+- `0341f503f723`, `src/khoj/processor/conversation/openai/gpt.py:73`, `openai_send_message_to_model`. **Fail.** It is a provider wrapper returning open-ended generation, with no closed choice.
+- `ce92d8c9a590`, `src/khoj/processor/conversation/anthropic/utils.py:111`, `anthropic_completion_with_backoff`. **Fail.** Same reason: a provider wrapper with open generation.
+- `dbee8f83f55c`, `src/khoj/processor/image/generate.py:210`, `generate_image_with_openai`. **Fail.** It generates an image, so there is no closed pick.
+- `df165c1a812c`, `src/khoj/processor/operator/grounding_agent.py:52`, `act`. **Fail.** The grounding LLM emits tool calls with coordinates and text as arguments. The if/elif on `function_name` in `_parse_action` sits inside a turn that runs anyway, so replacing it saves nothing.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

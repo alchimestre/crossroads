@@ -1,0 +1,71 @@
+The survey ran; the report is at `.scratch/crossroads/2026-11-28/report.md`. I haven't rerun `report`, so no override or question edit is saved. I ran no check after the survey, and no pilot or benchmark, as instructed. The survey extracted 223 units and 219 records. Ranked is empty, 2 records are Not pilot-ready, 20 are Undecided, and 197 are in the rejected appendix.
+
+## Ranked (0)
+None.
+
+## Not pilot-ready (2)
+Both pass `skip turn`, `security` and `fallback`. Both are short of a complete question: neither has a reference, and the proposed `input` (and for #2 `instructions`) is not accepted. I read the code at each `Where`.
+
+1. `9eb3963e8b4e` `classify_is_search_flow` (`backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29`).
+   - **Verdict:** `skip turn` pass. The code compares the lowercased answer with `CHAT_CLASS` and `SEARCH_CLASS`, and a confident answer skips the LLM call before the UI action.
+   - **Question:** kind choice, labels `chat` (the query needs no document search) and `search` (the query asks to look up indexed documents). `reference` is empty because no transcripts or logs hold a correct answer. Why it isn't pilot-ready: the input is the user query only, so `input` needs accepting; I did not edit it.
+   - **Rule to preserve:** when both labels appear, chat wins, and an empty or unparseable answer means chat.
+2. `e52bddecde07` `classify_section_relevance` (`backend/onyx/secondary_llm_flows/document_filter.py:174`).
+   - **Verdict:** `skip turn` pass. The answer is a digit 0–3 mapped through a dict of 4 integer keys, and a confident answer skips the call.
+   - **Question:** kind choice, labels 0 `NOT_RELEVANT`, 1 `MAIN_SECTION_ONLY`, 2 `INCLUDE_ADJACENT_SECTIONS`, 3 `FULL_DOCUMENT`. Each criterion should come from `DOCUMENT_CONTEXT_SELECTION_PROMPT`, which is built through `.format(...)` so no instructions were proposed. `reference` is empty.
+   - **Post-processing:** with no section above or below, any label other than 0 collapses to 1. A labelled sample must say whether it is pre- or post-collapse.
+
+## Undecided (20)
+My verdicts, which you still need to confirm. Nearly all are wrappers or forwarding, not decisions.
+- **Fail (not LLM decisions):**
+  - `web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102`: lint-rule definitions.
+  - `web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158`: lint-rule definitions.
+  - `backend/scripts/debugging/litellm/call_litellm.py:38`: debug script.
+  - `**/SKILL.md`: skill routing prose, not a code branch.
+- **Fail (gateway pass-through, no branch on the answer):**
+  - `backend/ee/onyx/server/gateway/api.py:360`
+  - `backend/ee/onyx/server/gateway/api.py:427`
+  - `backend/ee/onyx/server/gateway/api.py:657`
+  - `backend/ee/onyx/server/gateway/api.py:807`
+  - `backend/ee/onyx/server/gateway/api.py:1234`
+  - `backend/onyx/llm/multi_llm.py:1668`
+  - `backend/onyx/llm/multi_llm.py:1887`
+  - `backend/onyx/llm/multi_llm.py:2028`
+- **Fail (open generation, and the decision sits inside a turn that runs anyway):**
+  - `backend/onyx/agents/compaction.py:370`: summarisation; the code only checks for a usable summary.
+  - `backend/onyx/image_gen/generation.py:50`
+  - `backend/onyx/secondary_llm_flows/suggested_questions.py:189`
+- **Fail (agent runtime loop, inside a running turn):**
+  - `backend/onyx/agents/tool_execution.py:514`
+  - `backend/onyx/agents/runtime.py:1814`
+- **Fail (rules, not LLM or text judgement):**
+  - `backend/onyx/connectors/gong/connector.py:192`
+  - `backend/onyx/server/query_and_chat/session_loading.py:863`
+
+Two of these I did not trace past the report excerpt and a quick read of nearby code: `tool_execution.py:514` and `runtime.py:1814`. Their fail verdicts rest on the report plus the snippets I read, not on tracing every consumer.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```

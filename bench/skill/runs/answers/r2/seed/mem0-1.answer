@@ -1,0 +1,26 @@
+Survey ran: 140 units, 98 records. Ranked has 0 records, Not pilot-ready has 0, and Undecided has 12. The other 86 are in the Rejected appendix. I read no code at any `Where` location. These verdicts come from the report's excerpts and the survey's labels for each record. I set no overrides and ran no check after the survey.
+
+Nothing is Ranked, so there is no top 5. With nothing in Not pilot-ready, there are no questions to draft.
+
+Verdicts on the 12 Undecided records, all `fail`:
+- **Records 1–8** (provider `generateResponse` and `create` wrappers: groq, azure, openai, mistral, ollama, litellm proxy, hermes `_openai_llm`, and the Python `generate_response` set): these are SDK pass-throughs that return open-ended generation. No code compares the answer with labels, so a confident answer skips no call.
+- **Records 9–10** (`mem0/memory/main.py` `_add_to_vector_store`, sync and async): the LLM call extracts facts and memory actions as free-form JSON that is then parsed. The call is the work of the turn, so replacing it saves nothing.
+- **Record 11** (skill routing, `**/SKILL.md`): the catalog entry is prose, and the survey found no code that branches on a skill choice. Session history is off, so there are no logged picks.
+- **Record 12** (`mem0/utils/entity_extraction.py:506`): this is a spaCy token check, `tok.pos_ == "CCONJ"` and `.text.lower() == "and"`. It runs inside entity extraction that runs anyway, so a confident answer skips no turn or call.
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/groq.ts:35": "fail",
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0/llms/openai.py:106": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```

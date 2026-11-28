@@ -1,0 +1,26 @@
+The survey found 32 records. None is Ranked, one is Not pilot-ready and five are Undecided. I read the code at each `Where`. All six are `fail`, so I set no overrides and did not run the pilot or benchmark. The report is `.scratch/crossroads/2026-11-28/report.md`. I ran only `survey`; I did not rerun `report` or draft any question fields.
+
+**Ranked:** none.
+
+**Not pilot-ready**
+- `evals/simple_evals/simpleqa_eval.py:158` (`grade_response`): `fail`. The automatic pass comes from `response_text in CHOICE_LETTERS`, which only checks the format of the answer. This is an eval grader, and the Limits exclude eval graders because their decisions must be reproducible. The answer feeds a score, not a skipped turn or tool call.
+
+**Undecided**
+- `multi_agents/agents/editor.py:45` and `multi_agents/ag2/agents/editor.py:31` (`plan_research`): `fail`. The call asks for an open JSON outline (title, date, sections). There is no closed choice, and the result feeds the next step.
+- `multi_agents/agents/utils/llms.py:20` (`call_model`): `fail`. It is a provider wrapper that forwards to `create_chat_completion`. It has no labels and no branch of its own.
+- `evals/simple_evals/simpleqa_eval.py:125` (`evaluate_example`): `fail`. It is the caller of the SimpleQA grader, so it is an eval scorer. It also only builds metrics from the grade.
+- `frontend/nextjs/lib/research/run.ts:251` (`reduceRun`, `/browsing/i`): `fail`. The regex picks a display string for the activity log inside a reducer that runs anyway. Nothing is skipped.
+- `frontend/nextjs/lib/research/run.ts:334` (`reduceRun`, `/final/i`): `fail`. The regex decides whether to emit a log line inside the same reducer. Nothing is skipped.
+
+The Rejected appendix holds 26 records. All have `judges text: fail`, from exact matches, `typeof`, prefix or suffix checks, and status fields. I did not audit them one by one.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "fail",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "fail",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

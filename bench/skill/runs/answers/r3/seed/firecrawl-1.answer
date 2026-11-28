@@ -1,0 +1,45 @@
+Survey ran: 81 units, 72 records, 24 not rejected. Ranked and Not pilot-ready are both empty. All 24 non-rejected records are Undecided. I set no overrides and ran no pilot or benchmark. The verdicts below are mine, not user-confirmed.
+
+- **Fail, SDK wrappers (#4–12, #14, #19–22):** `start_agent`, `agent`, `interact` and `scrape_execute` in the Python SDK forward requests to the API. They contain no LLM choice, so no turn is skipped.
+- **Fail, open generation (#1–3, #13):**
+  - #1 is a zod request schema in `apps/api/src/controllers/v2/types.ts:485`. It validates a request format and is not a decision.
+  - #2 and #3 are `generateText` and `generateObject` calls in `llmExtract.ts`. They produce open JSON or text, with no closed choice.
+  - #13 is the `select_urls_with_o1` example. It returns a free-form URL list.
+- **Fail, skill routing (#23):** `**/SKILL.md` is prose routing with no code branch, so nothing is extracted to replace.
+- **Fail, keyword rule (#24):** `get_prep_resources` buckets search results by title keywords. It is a rule with no LLM call, so nothing is skipped.
+- **Pass, per-page objective check (#15–18):** in the `find_objective_in_top_pages` examples, the LLM returns "Objective not met" or JSON for each page, and the code branches on `result != "Objective not met"`. A confident answer skips one LLM call per page. Caveats:
+  - Only #15 was read (the haiku crawler). #16–18 share its shape and I did not read them.
+  - The comparison is against a single non-yes/no literal. The survey's rule says that does not count as a branch when the call has no labels.
+  - Passing assumes the sample reads the page the same way the rest do.
+  - These are example scripts, so there are likely no logged picks for a pilot.
+
+I did not draft questions: with no Not pilot-ready records, there was nothing to draft.
+
+```json
+{
+  "apps/api/src/controllers/v2/types.ts:485": "fail",
+  "apps/api/src/scraper/scrapeURL/transformers/llmExtract.ts:693": "fail",
+  "apps/api/src/scraper/scrapeURL/transformers/llmExtract.ts:1040": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/agent.py:119": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/agent.py:218": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/agent.py:119": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/agent.py:218": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/scrape.py:174": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:240": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:271": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:949": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:994": "fail",
+  "examples/o1_web_extractor/o1_web_extractor.py:41": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/scrape.py:302": "fail",
+  "examples/sonnet_web_crawler/sonnet_web_crawler.py:99": "pass",
+  "examples/gpt-4.5-web-crawler/gpt-4.5-crawler.py:189": "pass",
+  "examples/mistral-small-3.1-crawler/mistral-small-3.1-crawler.py:207": "pass",
+  "examples/deepseek-v3-crawler/deepseek-v3-crawler.py:121": "pass",
+  "apps/python-sdk/firecrawl/v2/client.py:393": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:430": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:1656": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:1725": "fail",
+  "**/SKILL.md": "fail",
+  "examples/job-resource-analyzer/job-resources-analyzer.py:158": "fail"
+}
+```

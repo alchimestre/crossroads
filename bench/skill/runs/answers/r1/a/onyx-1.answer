@@ -1,0 +1,44 @@
+I'll read the full Undecided section and the two code sites before giving verdicts.
+Survey done: 219 records, 22 not rejected. **Ranked is empty.** I set no overrides and did not rerun `report`. Verdicts are my own.
+
+I read the code only for the two Not pilot-ready records. The Undecided verdicts rest on the report's `Where` and excerpt lines plus the function names, not on a read of each consumer. I did not do step 5 (drafting `question` fields).
+
+**Not pilot-ready (2), both pass**
+- `backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29` (`classify_is_search_flow`): a standalone LLM call that substring-matches `CHAT_CLASS`/`SEARCH_CLASS` in the answer and returns a bool. A confident answer would skip the call (2 s timeout, `max_tokens=20`) and route to the search or chat flow directly. It is not pilot-ready because the proposed `input` is not accepted.
+- `backend/onyx/secondary_llm_flows/document_filter.py:174` (`classify_section_relevance`): a standalone LLM call that parses a 0–3 digit and maps it through a 4-key dict. A confident answer skips one call per section. It is not pilot-ready because the proposed `instructions` and `input` are not accepted.
+
+**Undecided (20), all fail**
+- Items 1–2, the oxlint rules (`no-known-value-widening.ts:158`, `no-unsafe-dictionary-type.ts:102`): lint rule definitions, not LLM decisions.
+- Items 3–4 and 11 (`tool_execution.py:514`, `compaction.py:370`, `runtime.py:1814`): tool dispatch, history summarisation and the agent loop. The decision sits inside a turn that runs anyway, or the output is open generation.
+- Items 5–10 (`gateway/api.py`) and 14–16 (`multi_llm.py`): provider and gateway forwarding wrappers with no closed choice.
+- Items 12, 13 and 17 (`generation.py:50`, `suggested_questions.py:189`, `call_litellm.py:38`): image generation, open question writing and a debug script.
+- Item 18 (`**/SKILL.md`, skill routing): session history is off, so there is no routing picks file. It is a prose catalog with no code branch to replace.
+- Item 19 (`gong/connector.py:192`): a text match on an HTTP error body inside a retry. A rule is already the right tool and no turn is skipped.
+- Item 20 (`session_loading.py:863`): a text match when rendering stored messages. It skips no turn.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1363": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```

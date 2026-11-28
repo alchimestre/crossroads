@@ -1,0 +1,51 @@
+Let me read the two passing ones and the two rule records.
+I surveyed the repo and read the code at each `Where` for Not pilot-ready and Undecided. The survey extracted 219 records. Ranked is empty. I ran no pilot, benchmark, or recheck after the survey, and set no overrides. The verdicts below are mine, not the user's.
+
+**Ranked:** none.
+
+**Not pilot-ready (2)**
+1. `9eb3963e8b4e`, `classify_is_search_flow` (`backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29`).
+   - **Verdict:** pass.
+   - **Why:** this is a standalone LLM call with a 2 s timeout. Its answer is matched against `CHAT_CLASS` and `SEARCH_CLASS`, and the caller in `search_backend.py` branches on the result. A confident answer skips that call.
+   - **Not ready because:** the proposed `question.input` is not accepted yet. There are no logged picks.
+2. `e52bddecde07`, `classify_section_relevance` (`backend/onyx/secondary_llm_flows/document_filter.py:174`).
+   - **Verdict:** pass.
+   - **Why:** it returns a digit 0–3 that maps to a `ContextExpansionType`. `search_utils.py:489` branches on that value to drop the section or expand it. A confident answer skips the call. The caller already tries `decide_context_expansion` before it, so a replacement has precedent.
+   - **Not ready because:** the proposed `question.instructions` and `question.input` are not accepted yet. There are no logged picks.
+
+**Undecided (20), all verdict fail**
+- **Oxlint rules** (`no-known-value-widening.ts:158`, `no-unsafe-dictionary-type.ts:102`): these are `defineRule` lint rules, not LLM calls.
+- **Gateway wrappers** (`gateway/api.py:360`, `:427`, `:657`, `:807`, `:1234`, `:1363`): these forward requests to the model, and the output is open generation.
+- **Provider wrappers** (`multi_llm.py:1668`, `:1887`, `:2028`, `generation.py:50`, `call_litellm.py:38`): these are SDK or provider forwarding. `generation.py:50` generates images.
+- **Open generation** (`compaction.py:370`, `suggested_questions.py:189`): `compact_history` and `_write` produce text or JSON, not a closed pick.
+- **Tool and loop internals** (`tool_execution.py:514`, `runtime.py:1814`): `_execute_tool` is a tool invocation. `_advance_loop`'s `prepare(` call is part of a turn that runs anyway.
+- **Skill routing** (`**/SKILL.md`): this is a prose catalog with no code branch.
+- **Rules that judge text** (`gong/connector.py:192`, `session_loading.py:863`): `gong/connector.py:192` searches an HTTP error message, which the gate excludes. `session_loading.py:863` finds "generation was stopped" in a message. That decision sits inside a function that runs anyway and skips no turn.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1363": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```
+I'm not acting on this one. The final JSON already has all 22 entries: 2 Not pilot-ready and 20 Undecided. Ranked is empty. I took every `Where` from the `report.md` output I read, not from a summary. Records 3–10 showed their `Where` lines in the first read, 11–20 in the second, and 1–2 in the third.

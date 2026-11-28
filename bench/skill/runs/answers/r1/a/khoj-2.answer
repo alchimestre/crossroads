@@ -1,0 +1,30 @@
+Survey ran: 55 units, 51 records, 5 not rejected. Ranked is empty. I did not set overrides, and I ran no pilot or benchmark. I read only `should_notify` (`helpers.py` around lines 2489–2521) and its caller at line 2613. The other four verdicts come from the function names and the survey's excerpts, and I did not open their code.
+
+**Ranked (0):** none.
+
+**Not pilot-ready (1):**
+- `68519f19f024`, `should_notify` at `src/khoj/routers/helpers.py:2506`.
+  - A standalone LLM call returns `{"decision": "Yes"|"No"}`, and the code tests `== "Yes"`. The caller at line 2613 branches on the result.
+  - A confident answer would skip that call and take the branch, so I give `skip turn` a **pass**.
+  - It is not pilot-ready because the proposed `input` field is not accepted yet. No transcript-backed reference exists, since session history was off.
+  - The code already defaults to notifying on an exception, so the fallback is reasonable.
+  - There are no real logged picks, so a pilot would need 30 of them first.
+  - Gates still to confirm: the security gate is clean (the survey passed it), and the prompt sends the user's query and response to the model, so egress needs checking before any pilot.
+
+**Undecided (4):** all four are provider wrappers or open generation, not closed choices. I give each **fail**, based on the function names and the excerpt call each record points at.
+- `0341f503f723`, `src/khoj/processor/conversation/openai/gpt.py:73`: `openai_send_message_to_model` forwards to `responses_completion_with_backoff`, a generic SDK wrapper.
+- `df165c1a812c`, `src/khoj/processor/operator/grounding_agent.py:52`: `act` generates operator actions with `chat.completions.create`. That is open generation inside a turn that runs anyway.
+- `dbee8f83f55c`, `src/khoj/processor/image/generate.py:210`: `generate_image_with_openai` generates images, which is not a choice.
+- `ce92d8c9a590`, `src/khoj/processor/conversation/anthropic/utils.py:111`: `anthropic_completion_with_backoff` is a streaming wrapper around the Anthropic SDK.
+
+**Rejected appendix (46):** I read only the first 17 of 46 (to line 280 of `report.md`). They are Obsidian UI and string checks that fail `judges text`, plus `configure.py:121` `authenticate`, which fails the security gate. I did not read the remaining 29.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

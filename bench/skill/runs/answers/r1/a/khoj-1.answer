@@ -1,0 +1,29 @@
+Check the should_notify code.
+Survey ran: 55 units extracted, 51 records, 5 not rejected. I made no edits or overrides, and I didn't run any further commands (such as `report`) after the survey.
+
+**Ranked:** empty.
+
+**Not pilot-ready (1)**
+- `68519f19f024`, `helpers.py:2506`, `should_notify`: **pass**.
+  - It is a standalone LLM call that returns JSON `{"decision": "Yes"|"No"}`. The code compares `decision` with `"Yes"` and sets whether the notification is sent.
+  - A confident classifier answer would replace that call, so the `skip turn` gate holds.
+  - It isn't ranked because `question.input` is proposed but not yet accepted, and it has no reference picks. Its fallback (notify on error) is acceptable.
+  - Pilot-readiness still needs at least 30 logged picks, with at least 3 per label.
+
+**Undecided (4)** — each is a provider wrapper or open generation, so none is a closed pick. I read only the report excerpts for these, not the consumer code.
+- `0341f503f723`, `openai/gpt.py:73`, `openai_send_message_to_model`: **fail**. It forwards to the OpenAI SDK, and the answer is free-form.
+- `df165c1a812c`, `grounding_agent.py:52`, `act`: **fail**. The operator agent's action generation runs inside a turn that happens anyway.
+- `dbee8f83f55c`, `image/generate.py:210`, `generate_image_with_openai`: **fail**. It is image generation, not a choice.
+- `ce92d8c9a590`, `anthropic/utils.py:111`, `anthropic_completion_with_backoff`: **fail**. It is an SDK streaming wrapper.
+
+The 46 rejected records all failed `judges text` (exact, prefix or type checks), so a rule is the right tool for them.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

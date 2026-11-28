@@ -1,0 +1,26 @@
+I surveyed the repo and gave a `skip turn` verdict on each of the six non-rejected records. I set no overrides and ran no pilot or benchmark. After the survey I only read the code at each `Where`, with no further check. The report is at `.scratch/crossroads/2026-11-28/report.md`.
+
+**Ranked:** none.
+
+**Not pilot-ready (1):**
+- **`evals/simple_evals/simpleqa_eval.py:158`, `grade_response`: fail.** The survey auto-passed it. It is an eval grader, and the Limits exclude eval graders because their decisions must be reproducible. The branch on the grader's answer only maps it to a grade string, and the score comes from that string.
+
+**Undecided (5):**
+- **`multi_agents/agents/editor.py:45`, `plan_research`: fail.** The call returns open JSON (title, date, sections), not a closed choice, and the code never branches on it.
+- **`multi_agents/agents/utils/llms.py:20`, `call_model`: fail.** It is a provider wrapper that forwards to `create_chat_completion`.
+- **`evals/simple_evals/simpleqa_eval.py:125`, `evaluate_example`: fail.** It is the consumer of the eval grader above, so the same exclusion applies. It only turns the grade into metrics.
+- **`frontend/nextjs/lib/research/run.ts:251`: fail.** The rule `/browsing/i.test(text)` only picks between two display strings in the UI timeline. No turn or call is skipped.
+- **`frontend/nextjs/lib/research/run.ts:334`: fail.** The rule `!/final/i.test(text)` only decides whether to show a "Writing the report" step in the UI. No turn or call is skipped.
+
+I did not read the remaining 26 records in the Rejected appendix one by one. The ones I saw failed on `judges text` or `security`.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "fail",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "fail",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

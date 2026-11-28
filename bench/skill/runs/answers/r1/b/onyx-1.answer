@@ -1,0 +1,60 @@
+I ran the survey and read the code at each `Where`. I did not edit `candidates.jsonl`, set any overrides, or rerun `report`, so the draft questions below are not saved in the records. No check beyond the survey itself was run.
+
+Report: `.scratch/crossroads/2026-11-28/report.md`. It covers 219 records: 0 Ranked, 2 Not pilot-ready, 20 Undecided, 197 Rejected.
+
+## Not pilot-ready
+Both records already pass `skip turn`.
+
+1. `backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29`, `classify_is_search_flow`. The LLM answers with `CHAT_CLASS` or `SEARCH_CLASS`, and the code returns a bool for `search_backend.py:86`. A confident answer skips the LLM call, so I give it **pass**.
+   - Question: `kind` is choice, with labels `search` and `chat`.
+   - Criteria: `search` is for a query that needs document retrieval. `chat` is for general conversation, and also the answer when both labels appear in the response.
+   - `question.input` is the query. The `instructions` are already set from `SEARCH_CHAT_PROMPT`.
+   - No reference: no transcripts or logs hold the right answers.
+
+2. `backend/onyx/secondary_llm_flows/document_filter.py:174`, `classify_section_relevance`. The LLM answers with a number from 0 to 3, which the code maps through a dict to a `ContextExpansionType`. A confident answer skips the LLM call, so I give it **pass**.
+   - Question: `kind` is choice, with labels `0` to `3`.
+   - Criteria: `0` is not relevant. `1` is the main section only. `2` is include the adjacent sections. `3` is the full document.
+   - Inputs are the user query and the section text, plus the text above and below it.
+   - The proposed `instructions` should be checked against the prompt before accepting. There is no reference.
+
+## Undecided
+- **Provider wrappers and gateway forwarding: fail.** These records forward or generate open-ended text rather than picking from a closed set:
+  - `gateway/api.py:360`, `:427`, `:657`, `:807`, `:1234` and `:1363`
+  - `multi_llm.py:1668`, `:1887` and `:2028`
+  - `call_litellm.py:38`
+  - `image_gen/generation.py:50`
+  - `suggested_questions.py:189`
+  - `tool_execution.py:514`
+  - `runtime.py:1814`
+- **`compaction.py:370`: fail.** It is open summary generation. The only check on the answer is whether it is empty or an error.
+- **oxlint rules at `no-known-value-widening.ts:158` and `no-unsafe-dictionary-type.ts:102`: fail.** These are lint rule definitions, not LLM calls.
+- **`**/SKILL.md` skill routing: fail.** The choice sits inside an agent turn that runs anyway.
+- **`gong/connector.py:192`: fail.** It matches an error string in an HTTP error body, not text a model judged. It only decides whether to raise `_CursorExpiredError`, so no turn or call is skipped.
+- **`session_loading.py:863`: fail.** It checks the stored message text for "generation was stopped" while building packets inside a call that runs anyway, so nothing is skipped.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1363": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```

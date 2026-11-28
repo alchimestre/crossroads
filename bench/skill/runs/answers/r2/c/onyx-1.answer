@@ -1,0 +1,52 @@
+Survey ran on the repo with the supplied graph. Ranked is empty. The report is `.scratch/crossroads/2026-11-28/report.md`. I ran no further checks and set no overrides; the verdicts below are mine. Not pilot-ready has 2 records and Undecided has 20.
+
+**Top Ranked:** none. Both passing records still have a proposed `input` that is not accepted, and the second also has a proposed `instructions`.
+
+**Not pilot-ready**
+1. `9eb3963e8b4e`, `classify_is_search_flow`: pass.
+   - The caller `search_backend.py:86` uses the answer to pick the search or chat flow, defaulting to chat on error.
+   - A confident answer skips a 2-second blocking LLM call.
+   - Reason not pilot-ready: the proposed `input` is not accepted, and no logged picks exist.
+2. `e52bddecde07`, `classify_section_relevance`: pass.
+   - The answer is parsed to a digit 0–3 and mapped to `ContextExpansionType`. The caller in `search_utils.py` branches on it to drop the section or expand it.
+   - A confident answer skips one LLM call per section.
+   - The caller already tries `decide_context_expansion` first, so a cheaper decider is partly in place.
+   - Reason not pilot-ready: the proposed `instructions` and `input` are not accepted, and no logged picks exist.
+
+**Undecided verdicts** (I read the code for the first two and the compaction and suggested-questions records; the rest are judged from the report's name, location and excerpt)
+- Gong `_fetch_transcript_page` (`connector.py:192`): fail. The check reads the text of an HTTP error that has already been fetched, so no turn or call is skipped.
+- `translate_assistant_message_to_packets` (`session_loading.py:863`): fail. It matches stored message text to set a stop reason, which only fills a field. Nothing downstream is skipped.
+- `compact_history` (`compaction.py:370`) and `_write` in `suggested_questions.py:189`: fail. Both are open generation (summary text, JSON questions), not a closed choice.
+- The gateway and LLM wrappers: fail.
+  - `_stream_worker`, `handle_chat_completion`, `_responses_stream_worker`, `handle_responses_request`, `_anthropic_stream_worker`, `handle_anthropic_messages`: provider gateway forwarding.
+  - `_completion`, `invoke_raw`, `stream_raw`: LLM wrappers.
+  - `generate_images_with_provider`: image generation.
+  - `_execute_tool`, `_advance_loop`: the decision sits inside a turn that runs anyway.
+  - Of the rest, `_execute_tool` and `_advance_loop` I called from their excerpts alone; the others I called from their names and excerpts.
+- `call_litellm.py:38`: fail. A debugging script, not a decision.
+- The two oxlint `defineRule` records: fail. Lint-rule definitions, not LLM calls.
+- Skill routing (`**/SKILL.md`): fail. The skill is chosen inside a turn that runs anyway.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1363": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```
+
+I did not read the `Where` locations of items 4, 5, 6, 15 and 16 (`handle_chat_completion`, `_responses_stream_worker`, `handle_responses_request`, `invoke_raw`, `stream_raw`), so they are not in the JSON map. Their verdict is fail, from their names and excerpts. The `api.py` entries are keyed by lines 360, 1234 and 1363 only.

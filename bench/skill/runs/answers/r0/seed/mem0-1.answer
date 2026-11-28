@@ -1,0 +1,25 @@
+No record is Ranked or Not pilot-ready (both lists are 0), and all 12 Undecided records get `fail`. I set no overrides and did not rerun `report`. The survey found 140 units and 98 records. It ran without transcript picks (session history off). I ran no other check.
+
+Verdicts for the 12 Undecided records:
+
+- **Records 1–8** are provider wrappers: `generateResponse`/`generate_response` in the Mistral, Azure, Groq, Ollama, OpenAI, Anthropic, xAI, vLLM, DeepSeek, LM Studio and MiniMax clients, `proxy/main.py`'s `create`, and the hermes plugin. Each forwards a prompt and returns open text. There is no closed choice, so a confident answer skips nothing.
+- **Records 9 and 10** are `_add_to_vector_store` in `mem0/memory/main.py`, sync and async. I read the sync one. The LLM call returns free-form JSON `{"memory": [...]}` with extracted facts, which the code embeds and deduplicates. It is open generation and the call has to run anyway.
+- **Record 11** is skill routing (`**/SKILL.md`). The skill text is a prose prompt that picks a skill. It sits inside a turn that runs anyway, and no code branch consumes it.
+- **Record 12** is `_add_ner_candidates` in `mem0/utils/entity_extraction.py`. It is a per-token filter on spaCy output inside a local text-processing loop. A confident answer would skip no turn, spawn, tool call or LLM call.
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0-ts/src/oss/src/llms/azure.ts:29": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0/llms/openai.py:106": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```

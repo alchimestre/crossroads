@@ -1,0 +1,29 @@
+Need to read the code for the candidates.
+Verdicts are my own. I set no overrides, and I skipped the Pilot and Benchmark sections.
+
+**Survey:** the run extracted 35 units into 32 records. The report is at `.scratch/crossroads/2026-11-28/report.md`. I did not run the `report` rerun or draft any `question` fields.
+
+**Ranked:** none.
+
+**Not pilot-ready (1):**
+- `evals/simple_evals/simpleqa_eval.py:158` is `grade_response`. The survey's automatic `skip turn` pass is wrong. It is an eval grader, which the Limits exclude because the decision must be audit-reproducible. The `CHOICE_LETTERS` membership check only validates format. A confident answer would skip nothing that runs outside the grading step.
+
+**Undecided (5):**
+- `multi_agents/agents/editor.py:45` is `plan_research`. `call_model` returns an open JSON outline of title, date and sections, not a closed pick. Fail.
+- `multi_agents/agents/utils/llms.py:20` is `call_model`. It is a provider wrapper with no branch on the answer. Fail.
+- `evals/simple_evals/simpleqa_eval.py:125` is `evaluate_example`. It only turns the grade into metrics inside an eval scorer. Fail.
+- `frontend/nextjs/lib/research/run.ts:251` is a `/browsing/i` test that picks a display string inside the `reduceRun` loop. That loop runs anyway, so nothing is skipped. Fail.
+- `frontend/nextjs/lib/research/run.ts:334` is a `/final/i` test that decides whether to log a "Writing" line. It sits inside a reducer that runs anyway. Fail.
+
+**Rejected appendix:** 26 records, failed on `judges text` or `security`. I did not re-audit them, and the excerpts I read were exact or type checks on event fields.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "fail",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "fail",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

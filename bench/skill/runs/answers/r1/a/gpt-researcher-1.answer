@@ -1,0 +1,30 @@
+Survey ran. The report has 0 Ranked, 1 Not pilot-ready, 5 Undecided and 26 Rejected. I set no overrides. I reran nothing, because `report` only matters once overrides are set.
+
+**Top 5 of Ranked:** none.
+
+**Not pilot-ready (1):** `47c38460fcb5`, `grade_response` in `evals/simple_evals/simpleqa_eval.py:158`.
+- Gates pass: `skip turn`, `security`, `fallback`.
+- The question proposal is not accepted: `question.instructions` and `question.input` are still listed under "Proposed, not accepted", so it stays out of Ranked.
+- The code maps the grader reply to one of `CORRECT`, `INCORRECT` or `NOT_ATTEMPTED`. Labels come from `CHOICE_LETTER_TO_STRING` and `CHOICE_STRINGS`.
+- I did not draft the question or set a reference. I read `grade_response` but did not check `question.instructions` and `question.input` against it.
+- Only the `grade_response` LLM call itself is replaceable. The prompt is built from `GRADER_TEMPLATE`.
+
+**Undecided (5), my verdicts:**
+- `bc62108e4e25` `plan_research` (`editor.py:45`): fail. It asks the model for open JSON (title, date, sections). The result feeds the next step as data, so no closed pick exists.
+- `5db1dde30f39` `call_model` (`llms.py:20`): fail. It is a provider wrapper around `create_chat_completion` with no closed choice.
+- `710f48a262db` `evaluate_example` (`simpleqa_eval.py:125`): fail. It only turns the grade from `grade_response` into metrics. The decision is already counted under `47c38460fcb5`, so this record is a duplicate.
+- `cc6e0c4c18e2` (`run.ts:251`): fail. `/browsing/i.test(text)` only picks a UI progress-label string inside the `reduceRun` reducer. That reducer runs anyway, so no turn, spawn or call is skipped.
+- `62d16ddce25e` (`run.ts:334`): fail. `!/final/i.test(text)` only decides whether to emit a log line in the same reducer. Nothing is skipped.
+
+I did not recheck the Rejected appendix (26 records).
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "pass",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "fail",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

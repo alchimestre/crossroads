@@ -1,0 +1,48 @@
+Survey ran on `.` (session history off) and wrote `.scratch/crossroads/2026-11-28/report.md`. It found 223 units and 219 records. Ranked is empty, Not pilot-ready has 2 records, and Undecided has 20. I did not set any overrides.
+
+I read the code only for `classify_is_search_flow`. The other verdicts are from the function names and the report excerpts. I did not draft questions, labels or references for the Not pilot-ready records, and I did not rerun `report`. I ran no check after the survey beyond reading its output.
+
+**Not pilot-ready (both pass `skip turn`)**
+- `search_flow_classification.py:29` passes. The `llm.invoke` answer is matched against `CHAT_CLASS` and `SEARCH_CLASS`. A confident answer skips the 2-second classification call and picks chat or search directly. The `input` field is still proposed and not accepted.
+- `document_filter.py:174` (`classify_section_relevance`) passes. The code branches on the answer, and a confident answer skips the per-section LLM call. `instructions` and `input` are both still proposed.
+
+**Undecided (my verdicts)**
+- Fail:
+  - the two oxlint rules (`no-known-value-widening.ts:158`, `no-unsafe-dictionary-type.ts:102`) are lint-rule definitions, not LLM decisions.
+  - the gateway handlers in `api.py` (360, 427, 657, 807, 1234, 1363) forward raw LLM traffic with no closed choice.
+  - `multi_llm.py` (1668, 1887, 2028) is a provider wrapper.
+  - `generation.py:50` is image generation, which is open output.
+  - `suggested_questions.py:189` is open generation.
+  - `call_litellm.py:38` is a debug script.
+  - `tool_execution.py:514`, `compaction.py:370` and `runtime.py:1814` sit inside turns that run anyway. Replacing them saves nothing.
+  - `**/SKILL.md` is skill routing, which is prose and decided inside the agent turn.
+  - `gong/connector.py:192` searches an error message for "cursor has expired". The `judges text` gate fails on error-message searches, and the branch skips no call.
+  - `session_loading.py:863` checks stored message text for "generation was stopped". It is a display tweak and skips no call.
+- Pass: none.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1363": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```

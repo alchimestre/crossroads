@@ -1,0 +1,26 @@
+The survey found 98 records. None are Ranked or Not pilot-ready, and 12 are Undecided. I did not run `report` again and set no overrides. All 12 verdicts are `fail`, read from the report and, for the memory and NER records, the code at `mem0/memory/main.py` and `mem0/utils/entity_extraction.py`. No check was run after the survey.
+
+| Records | Verdict and reason |
+|---|---|
+| 1–8: provider wrappers (`mistral.ts`, `openai.ts`, `openai_structured.ts`, `azure.ts`, `groq.ts`, `ollama.ts`, `mem0/llms/*.py`, `_openai_llm.py`) | They forward `messages` to a provider and return open-ended text or JSON. There is no closed choice and no branch that skips a turn. |
+| 6: `mem0/proxy/main.py:107` | It is a `litellm.completion` passthrough that returns open generation. |
+| 9, 10: `mem0/memory/main.py:958` and `:2643` | The call extracts facts as JSON (`{"memory": [...]}`). That is open generation. The code parses it and goes on to embed, dedup and store, so nothing is skipped. |
+| 11: `**/SKILL.md` ("Choose which skill handles the request") | This is a prose routing catalog, and the routing happens inside a turn that runs anyway. Nothing was extracted that a confident answer could skip. |
+| 12: `mem0/utils/entity_extraction.py:506` | `_add_ner_candidates` is a spaCy token check inside a local NER pipeline. No LLM call, spawn or tool call sits behind it to skip. |
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0-ts/src/oss/src/llms/openai_structured.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/azure.ts:29": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0/llms/openai.py:106": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```

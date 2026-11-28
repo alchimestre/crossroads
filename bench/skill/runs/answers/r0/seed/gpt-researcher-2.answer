@@ -1,0 +1,14 @@
+The advisory doesn't change anything. The lines I didn't read (269 to 398) all sit inside the Rejected appendix, which starts at line 84. The report headers give the section counts as Ranked (0), Not pilot-ready (1) and Undecided (5). I read all six of those records in full, and the JSON mapping covers every one of them. Rejected records are outside the requested mapping.
+
+My earlier verdicts and JSON stand.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "pass",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "fail",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

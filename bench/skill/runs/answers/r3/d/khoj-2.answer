@@ -1,0 +1,31 @@
+Need to read code for the five records.
+Survey ran. 55 units extracted, 51 records, 5 not rejected. Ranked is empty. I set no overrides and ran no pilot or bench. I read only the code for `should_notify` (`src/khoj/routers/helpers.py:2489-2521`) and its call site. The other four verdicts come from the survey's record names and excerpts, so they are unread.
+
+**Ranked:** none.
+
+**Not pilot-ready (1):**
+- `68519f19f024`, `src/khoj/routers/helpers.py:2506`, `should_notify`:
+  - It makes a standalone LLM call and branches on `response["decision"] == "Yes"`.
+  - A confident answer would skip that call for scheduled automations. The call site is `helpers.py:2613` in `scheduled_chat`, and the decision gates the notification.
+  - **Verdict: pass.**
+  - It is not pilot-ready because the proposed `input` field is not accepted. The question needs labels Yes/No with a criterion each.
+  - A reference could come from the logged `reason` values. No picks are logged, so there are no samples yet.
+  - The existing fallback returns `True` (notify), which fits.
+
+**Undecided (4):** all provider wrappers or open generation. None has a closed pick whose confident answer skips a turn.
+- `0341f503f723`, `src/khoj/processor/conversation/openai/gpt.py:73`: `openai_send_message_to_model` forwards to the OpenAI responses API. Fail.
+- `dbee8f83f55c`, `src/khoj/processor/image/generate.py:210`: `generate_image_with_openai` produces an image. Open generation, fail.
+- `df165c1a812c`, `src/khoj/processor/operator/grounding_agent.py:52`: `act` produces operator actions. Open generation inside a turn that runs anyway, fail.
+- `ce92d8c9a590`, `src/khoj/processor/conversation/anthropic/utils.py:111`: `anthropic_completion_with_backoff` is a streaming provider wrapper. Fail.
+
+**Rejected appendix (46):** I read the first 17 of the 46 and did not read the remaining 29. Those 17 are Obsidian UI and exact-match rules (`settings.ts`, `search_modal.ts`, `utils.ts`, `chat_view.ts`) plus `authenticate` in `configure.py:121`, which fails the security gate. All fail `judges text` or `security`.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

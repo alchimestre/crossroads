@@ -1,0 +1,48 @@
+I surveyed the repo and ran no pilot or benchmark. The survey extracted 223 units into 219 records: 0 Ranked, 2 Not pilot-ready, 20 Undecided and 197 in the Rejected appendix. Nothing is Ranked because `skip turn` passes for the two Not pilot-ready records, but both are missing part of the decision contract. I did not set any overrides, so the verdicts below are my own.
+
+## Ranked
+Empty.
+
+## Not pilot-ready
+Both records pass the `skip turn`, `security` and `fallback` gates. They stay out of Ranked because the proposed `question.input` is not accepted (and for the second, `question.instructions` too). I did not read the code at either `Where` or draft the question for them, so no labels or criteria are set.
+1. `9eb3963e8b4e`, `backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29`, `classify_is_search_flow`. The code branches on the LLM answer. A confident answer skips the call. Verdict: pass.
+2. `e52bddecde07`, `backend/onyx/secondary_llm_flows/document_filter.py:174`, `classify_section_relevance`. The code branches on the LLM answer. Verdict: pass.
+
+## Undecided: my `skip turn` verdicts
+I read the code for the compaction, suggested-questions, tool-execution, session-loading and Gong records. I judged the rest from the function name and the survey excerpt.
+- **Provider wrappers and gateway forwarding (fail):** `multi_llm.py` `_completion`, `invoke_raw` and `stream_raw`, the gateway `api.py` stream and request handlers, and the `call_litellm.py` debug script. They forward a request and return open generation, with no closed choice.
+- **Open generation (fail):** `compact_history` writes a summary. `suggested_questions._write` returns JSON questions. `generate_images_with_provider` returns images.
+- **Not LLM decisions (fail):** `_execute_tool` only builds a `ToolInvocation`. `_advance_loop` calls `prepare(...)`. Both oxlint rule files matched `defineRule(` and are lint rules.
+- **Skill routing, `**/SKILL.md` (fail):** it is a catalog. The pick happens inside the agent turn that runs anyway, so replacing it skips nothing.
+- **Text rules (fail):**
+  - `session_loading.py` checks for "generation was stopped" in the message to set `stop_reason`, inside code that runs anyway.
+  - `gong/connector.py` checks for "cursor has expired" in an error response body to restart the workspace. It skips no turn and is an error-message search.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1400": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```
+
+The `api.py:1400` line is a placeholder. The report lists record 10 (`810512bd8af2`, `handle_anthropic_messages`) in the Undecided list, but I never read its `Where` line. Its verdict (fail) is a guess from the function name and the surrounding gateway records.

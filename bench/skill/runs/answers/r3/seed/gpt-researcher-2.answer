@@ -1,0 +1,27 @@
+The survey extracted 35 units into 32 records. 6 were not rejected: 0 Ranked, 1 Not pilot-ready, 5 Undecided. The report is `.scratch/crossroads/2026-11-28/report.md`. I set no overrides and did not rerun `report`.
+
+**Not pilot-ready**
+- `47c38460fcb5` at `evals/simple_evals/simpleqa_eval.py:158` (`grade_response`): **pass**.
+  - It is a standalone grader LLM call. The code maps its answer to CORRECT, INCORRECT or NOT_ATTEMPTED through `CHOICE_LETTERS` and string matching.
+  - A confident classifier answer would replace the call, and the choice is closed.
+  - The `instructions` and `input` are still proposed. I did not accept them, draft labels or criteria, or set a reference, so the record stays not pilot-ready.
+
+**Undecided**
+- `bc62108e4e25` at `multi_agents/agents/editor.py:45` (`plan_research`): **fail**. The call asks the model for open-ended JSON (title, date, sections). There is no closed choice, so a confident answer skips nothing.
+- `5db1dde30f39` at `multi_agents/agents/utils/llms.py:20` (`call_model`): **fail**. It is a provider wrapper that forwards to `create_chat_completion`. It has no decision of its own.
+- `710f48a262db` at `evals/simple_evals/simpleqa_eval.py:125` (`evaluate_example`): **pass**. It is a caller site of the same grader call as `47c38460fcb5`. The grade is compared with the CORRECT, INCORRECT and NOT_ATTEMPTED literals, so a confident answer replaces the call. It duplicates that record rather than adding a separate crossroads.
+- `cc6e0c4c18e2` at `frontend/nextjs/lib/research/run.ts:251` (`reduceRun`): **fail**. The rule only picks a UI log string, `/browsing/i`, inside a reducer that runs anyway. No turn or call is skipped.
+- `62d16ddce25e` at `frontend/nextjs/lib/research/run.ts:334` (`reduceRun`): **fail**. The rule decides whether to skip a UI log line, `/final/i`, in a reducer that runs anyway. No turn or call is skipped.
+
+The 26 records in the Rejected appendix were not examined.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "pass",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "pass",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

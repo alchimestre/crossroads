@@ -1,0 +1,28 @@
+Survey ran: 55 units, 51 records, 5 not rejected. Ranked is empty. Nothing was set or overridden, and no pilot or benchmark ran. I read the code at each `Where` for the verdicts, and reached the wrapper callers for the three provider-wrapper records by grep only.
+
+**Ranked (0)**
+
+**Not pilot-ready (1)**
+- `68519f19f024`, `should_notify` at `src/khoj/routers/helpers.py:2506`. It asks the LLM for a JSON `decision` and compares it with `"Yes"`. A confident answer skips that LLM call and the notify branch in `scheduled_chat` (`helpers.py:2613`). Verdict: pass.
+- Why it is not pilot-ready: the proposed `input` is not accepted yet.
+- Draft question: kind `choice`, labels `Yes` (the automation response is worth notifying the user about) and `No` (it is not). The criterion wording still needs a human to confirm it.
+- Reference: none. No logged picks exist, so I did not invent one.
+- Fallback: on any error the code returns `True`, so a model fallback should run the existing LLM path.
+
+**Undecided (4)**
+- `0341f503f723`, `openai_send_message_to_model` at `src/khoj/processor/conversation/openai/gpt.py:73`: provider wrapper for open generation. Verdict: fail.
+- `dbee8f83f55c`, `generate_image_with_openai` at `src/khoj/processor/image/generate.py:210`: image generation, not a closed choice. Verdict: fail.
+- `df165c1a812c`, `act` at `src/khoj/processor/operator/grounding_agent.py:52`: operator action generation inside a turn that runs anyway. Verdict: fail.
+- `ce92d8c9a590`, `anthropic_completion_with_backoff` at `src/khoj/processor/conversation/anthropic/utils.py:111`: provider wrapper, open generation. Verdict: fail.
+
+The 46 rejected-appendix records are mostly Obsidian UI and rule code that failed `judges text`. I read only the first 18 of them in the report and did not audit them.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

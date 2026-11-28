@@ -1,0 +1,30 @@
+Need to inspect should_notify and the four undecided.
+Survey ran on 51 records, 5 of them not rejected. Ranked is empty. I did not edit `candidates.jsonl`, did not set overrides and did not rerun `report`, because the user is unavailable. The verdicts below are mine and are not applied.
+
+**Ranked (0):** none.
+
+**Not pilot-ready (1):**
+- **`68519f19f024`, `should_notify`, helpers.py:2506. Verdict: pass.**
+  - The LLM returns `decision`, which the code compares with `"Yes"`.
+  - The caller `scheduled_chat` (helpers.py:2613) skips `format_automation_response`, itself an LLM call, plus the email send when the answer is No. A confident answer therefore skips a whole call.
+  - Why it is not pilot-ready: the proposed `input` is not accepted yet, and there are no logged picks or transcript occurrences.
+  - Contract draft: labels Yes ("response is satisfactory and worth sending") and No. No reference exists; I did not invent one. The only test is `tests/test_online_chat_actors.py:705`.
+  - The Python `except` path returns True, which matches the accepted fallback of deferring to the current LLM decider.
+
+**Undecided (4):** I read none of these four bodies. Each verdict rests on the function name and the call named in the report excerpt.
+- **`0341f503f723`, `openai_send_message_to_model`, openai/gpt.py:73. Verdict: fail.** It is a provider wrapper that forwards to `responses_completion_with_backoff`. The generation is open and nothing branches on it.
+- **`df165c1a812c`, `GroundingAgent.act`, grounding_agent.py:52. Verdict: fail.** It produces operator actions, which is open-ended generation inside a turn that runs anyway.
+- **`dbee8f83f55c`, `generate_image_with_openai`, image/generate.py:210. Verdict: fail.** It generates an image, not a closed choice.
+- **`ce92d8c9a590`, `anthropic_completion_with_backoff`, anthropic/utils.py:111. Verdict: fail.** It is an SDK streaming wrapper with open generation.
+
+The Rejected appendix (46 records) was only partly read (to line 281 of 628). Of those, all that I saw are Obsidian UI rules that failed `judges text`, so I did not recheck them.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

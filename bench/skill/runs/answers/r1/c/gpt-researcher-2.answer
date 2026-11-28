@@ -1,0 +1,28 @@
+The survey found no Ranked records. I set no overrides. Verdicts are my own, from reading the code at each `Where`, and I ran no checks beyond the survey.
+
+**Survey summary:** 35 units extracted, 32 records, 6 not rejected. Report: `.scratch/crossroads/2026-11-28/report.md`. I read the report's last 6916 bytes only through the truncated terminal output. The 26 Rejected appendix records are all `judges text: fail`, and I did not audit them one by one.
+
+**Ranked:** none.
+
+**Not pilot-ready (1)**
+- `47c38460fcb5` `evals/simple_evals/simpleqa_eval.py:158` (`grade_response`). The survey passed `skip turn`, but this is an eval grader. The Limits exclude eval graders because they must be audit-reproducible. Verdict: fail.
+
+**Undecided (5)**
+- `bc62108e4e25` `multi_agents/agents/editor.py:45`. `plan_research` asks the model for a JSON outline with a title, date and sections. That is open generation, not a closed pick, so no turn is skipped. Verdict: fail.
+- `5db1dde30f39` `multi_agents/agents/utils/llms.py:20`. `call_model` is a provider wrapper that forwards the prompt. Verdict: fail.
+- `710f48a262db` `evals/simple_evals/simpleqa_eval.py:125`. It calls the eval grader, so the same exclusion applies. Verdict: fail.
+- `cc6e0c4c18e2` `frontend/nextjs/lib/research/run.ts:251`. `/browsing/i.test(text)` only picks a UI label string inside the reducer. It skips no turn or call. Verdict: fail.
+- `62d16ddce25e` `frontend/nextjs/lib/research/run.ts:334`. `!/final/i.test(text)` only decides whether to skip a log event in the UI reducer. It skips no turn or call. Verdict: fail.
+
+I did not draft questions for the Not pilot-ready record. Every verdict above is a fail, so a draft would feed no pilot.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "fail",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "fail",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

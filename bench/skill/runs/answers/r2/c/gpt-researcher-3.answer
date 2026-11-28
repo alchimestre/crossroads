@@ -1,0 +1,29 @@
+Surveyed `.scratch/crossroads/2026-11-28/report.md`. Nothing is ranked, and no record has a genuine `skip turn` pass. I did not set overrides or re-run `report`, and I did not draft questions for the Not pilot-ready record because it fails `skip turn` on reading. The survey was the only command I ran.
+
+**Ranked:** none.
+
+**Not pilot-ready (1):** `47c38460fcb5`, `evals/simple_evals/simpleqa_eval.py:158`, `grade_response`.
+- The survey gave an automatic `skip turn` pass, but I fail it.
+- It is a SimpleQA eval grader, which is a benchmark scorer and excluded by Limits. Scoring must stay reproducible.
+- Its `in CHOICE_LETTERS` check validates format.
+- The grader call is the eval's whole purpose, so no agent turn is skipped.
+
+**Undecided (5), my verdicts:**
+- `bc62108e4e25`, `multi_agents/agents/editor.py:45`, `plan_research`: fail. It generates a JSON outline (title, date, sections) and returns it. That is open generation, not a closed choice.
+- `5db1dde30f39`, `multi_agents/agents/utils/llms.py:20`, `call_model`: fail. It is a provider wrapper around `create_chat_completion`.
+- `710f48a262db`, `evals/simple_evals/simpleqa_eval.py:125`, `evaluate_example`: fail. It is the same eval grader, reached through its caller.
+- `cc6e0c4c18e2`, `frontend/nextjs/lib/research/run.ts:251`: fail. `/browsing/i.test(text)` only picks a UI label inside `reduceRun`, so no turn or call is saved.
+- `62d16ddce25e`, `frontend/nextjs/lib/research/run.ts:334`: fail. `!/final/i.test(text)` only skips a log line in the same reducer, so no turn is saved.
+
+**Rejected appendix (26):** all failed `judges text`. These are exact, type and prefix checks, and rules are the right tool for them. I did not audit them one by one.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "fail",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "fail",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

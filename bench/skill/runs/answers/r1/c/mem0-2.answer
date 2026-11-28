@@ -1,0 +1,24 @@
+Report: `.scratch/crossroads/2026-11-28/report.md`. The survey extracted 140 units into 98 records, and 12 of those were not rejected. Ranked and Not pilot-ready are both empty, so there was nothing to draft questions for. All 12 records sit under Undecided. I read only #12's code and reasoned about the other 11 from the report excerpts and names. I set no overrides and ran no pilot or benchmark, so every verdict below is my own, not a user-confirmed one.
+
+Verdicts (all `fail` except where noted):
+- **#1–#7, #10 (provider wrappers):** these are `generateResponse` / `generate_response` / `create` forwards to OpenAI, Groq, Azure, Mistral, Ollama, Anthropic, xAI, vLLM, LM Studio, DeepSeek, MiniMax and litellm. They are SDK passthroughs that return open-ended text. No branch on the answer sits in the wrapper, so a confident answer would not skip a turn.
+- **#8, #9 (`_add_to_vector_store`, sync and async in `mem0/memory/main.py`):** the LLM call is fact extraction, which is open generation. The call is the work itself, and nothing downstream replaces a whole turn.
+- **#11 (`**/SKILL.md` skill routing):** this is a catalog entry, not a code decision. Nothing is traced to a consumer that a confident answer would let skip a turn, so I fail it.
+- **#12 (`_add_ner_candidates`, `mem0/utils/entity_extraction.py:506`):** this is a rule that filters spaCy entities using label sets, POS and dependency tags. It does not decide whether to run an agent turn, spawn or tool call. It sits inside a pipeline that runs regardless, so replacing it saves nothing. It is also a per-token hot loop.
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/groq.ts:35": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0/llms/azure_openai.py:151": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```

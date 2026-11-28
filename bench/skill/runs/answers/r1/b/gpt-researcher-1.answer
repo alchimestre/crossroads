@@ -1,0 +1,27 @@
+Survey ran: 35 units extracted, 32 records, 6 not rejected. Nothing is Ranked. I set no overrides, and the report is at `.scratch/crossroads/2026-11-28/report.md`.
+
+**Not pilot-ready (1)**
+- `47c38460fcb5`, `evals/simple_evals/simpleqa_eval.py:158`, `grade_response`. The grader reply is compared with `CHOICE_LETTERS` and then mapped to CORRECT, INCORRECT or NOT_ATTEMPTED.
+  - **Verdict:** `skip turn` pass. A confident answer would skip the grader LLM call.
+  - **Why it is not pilot-ready:** the survey's proposed `instructions` and `input` are not accepted yet.
+  - **Risk:** this is an eval grader. The Limits section bars replacing audit-reproducible decisions, which include eval graders. I would not pilot it.
+
+**Undecided (5)**
+- `bc62108e4e25`, `multi_agents/agents/editor.py:45` (also `multi_agents/ag2/agents/editor.py:31`): fail. `plan_research` asks for a JSON outline with title, date and sections. That is open generation, not a closed choice.
+- `5db1dde30f39`, `multi_agents/agents/utils/llms.py:20`: fail. `call_model` is a provider wrapper that forwards to `create_chat_completion`, and it has no labels.
+- `710f48a262db`, `evals/simple_evals/simpleqa_eval.py:125`: pass. `evaluate_example` only compares the grade string from `grade_response` with literals. It is the same decision as `47c38460fcb5`, with the same eval-grader caveat.
+- `cc6e0c4c18e2`, `frontend/nextjs/lib/research/run.ts:251`: fail. `/browsing/i` only picks a progress-label string inside `reduceRun`, so no turn or call is skipped.
+- `62d16ddce25e`, `frontend/nextjs/lib/research/run.ts:334`: fail. `!/final/i.test(text)` filters display events inside the same reducer, so no turn or call is skipped.
+
+The 26 rejected records are all rules that fail the `judges text` gate (exact, prefix or type checks). I did not audit them one by one.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "pass",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "pass",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

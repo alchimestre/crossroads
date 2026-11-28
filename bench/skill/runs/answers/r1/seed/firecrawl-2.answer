@@ -1,0 +1,46 @@
+Survey ran: 72 records, 24 not rejected. Ranked and Not pilot-ready are both empty. I did not run the `report` rerun, set any override, or run a pilot or benchmark. The verdicts below are my own and are not confirmed by anyone.
+
+I read the code at records 1, 17, 18 and 24 (types.ts:485, the o1 extractor, the o1 crawler, the job-resource analyzer). The rest I judged from the survey excerpts and function names without opening them.
+
+All 24 Undecided records get `fail`:
+
+- **1: `types.ts:485`.** A zod schema definition, not a decision point.
+- **2 and 3: `llmExtract.ts`.** `generateText` and object generation are open-ended extraction. No closed branch skips a turn.
+- **4–16 and 21: Python SDK wrappers.** `start_agent`, `agent`, `interact` and `scrape_execute` in `client.py`, `client_async.py` and the `methods/` modules only forward calls to the API. They branch on no answer.
+- **17: `o1_web_extractor.py:41`.** The model returns a free-form `selected_urls` array. That is generation, not a closed pick.
+- **18–20 and 22: the `find_objective_in_top_pages` crawler examples.**
+  - Their only branch is `result != "Objective not met"`, a single literal.
+  - In the "met" case the same call also produces the extracted JSON, so a confident label cannot replace the call.
+  - Rejecting 18, 19, 20 and 22 also rejects every merged `Where` location in each record.
+- **23: `**/SKILL.md`.** Skill routing happens inside the agent turn, which runs anyway. Replacing it skips nothing.
+- **24: `job-resources-analyzer.py:158`.** A keyword bucketing of search-result titles inside a function that runs anyway. It skips no turn or call.
+
+```json
+{
+  "apps/api/src/controllers/v2/types.ts:485": "fail",
+  "apps/api/src/scraper/scrapeURL/transformers/llmExtract.ts:693": "fail",
+  "apps/api/src/scraper/scrapeURL/transformers/llmExtract.ts:1040": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/agent.py:119": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/agent.py:218": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/agent.py:119": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/agent.py:218": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/scrape.py:174": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:393": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:430": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:1656": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:1725": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:240": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:271": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:949": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:994": "fail",
+  "examples/o1_web_extractor/o1_web_extractor.py:41": "fail",
+  "examples/o1_web_crawler/o1_web_crawler.py:95": "fail",
+  "examples/mistral-small-3.1-crawler/mistral-small-3.1-crawler.py:207": "fail",
+  "examples/sonnet_web_crawler/sonnet_web_crawler.py:99": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/scrape.py:302": "fail",
+  "examples/deepseek-v3-crawler/deepseek-v3-crawler.py:121": "fail",
+  "**/SKILL.md": "fail",
+  "examples/job-resource-analyzer/job-resources-analyzer.py:158": "fail"
+}
+```
+The advisory doesn't apply. I read the full report with `head -300`, and the Undecided section ran to the end of the file. It listed all 24 records, and the Rejected appendix was empty beyond its heading. My mapping uses the first `Where` location of each of those 24 records, so nothing was elided. I'm leaving the verdicts unchanged.

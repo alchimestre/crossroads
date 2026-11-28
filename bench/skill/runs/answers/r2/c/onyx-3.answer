@@ -1,0 +1,55 @@
+The survey ran: 219 records, 0 Ranked, 2 Not pilot-ready, 20 Undecided. The report is `.scratch/crossroads/2026-11-28/report.md`. I did not rerun `report`, because no overrides were set. I also did not edit `candidates.jsonl`, so no questions were drafted and no proposed fields were accepted.
+
+**Ranked:** none.
+
+**Not pilot-ready**
+- **`9eb3963e8b4e`, `classify_is_search_flow`:** `skip turn` pass. It is a standalone 2 s LLM call that returns bool. The caller is `search_backend.search_flow_classification`, and a confident answer would skip that call.
+  - Labels: `CHAT_CLASS` and `SEARCH_CLASS`.
+  - Not accepted yet: `question.input`.
+  - It has no logged picks, so a pilot has no real samples.
+- **`e52bddecde07`, `classify_section_relevance`:** `skip turn` pass. It returns a digit 0–3 that maps to `ContextExpansionType`, and `search_utils` branches on the result. A confident answer skips one LLM call per section.
+  - The caller already tries `decide_context_expansion` before this call.
+  - Not accepted yet: `question.instructions` and `question.input`.
+  - Labels 0–3 each need a criterion.
+
+**Undecided**
+- **`web/.../no-known-value-widening.ts:37`, `no-unsafe-dictionary-type.ts:49` (oxlint rules):** fail. `defineRule` is a lint rule, not an LLM call.
+- **`tool_execution.py:514`, `_execute_tool`:** fail. It invokes a tool, which is not a classifier.
+- **`compaction.py:370`, `compact_history`:** fail. Open-ended summary generation.
+- **`gateway/api.py:360, 427, 657, 807, 1234` and `:1234`'s sibling `handle_anthropic_messages`:** fail. These are provider-proxy passthroughs, not decisions. I did not read the code for `handle_anthropic_messages`; I judged it by analogy with the other gateway handlers.
+- **`runtime.py:1814`, `_advance_loop`:** fail. The call sits inside a turn that runs anyway.
+- **`generation.py:50`, image generation:** fail. Open generation.
+- **`suggested_questions.py:189`, `_write`:** fail. Open generation.
+- **`call_litellm.py:38`, debug script:** fail. Not a decision.
+- **`multi_llm.py:1668, 1887, 2028`:** fail. Provider wrappers.
+- **`**/SKILL.md`, skill routing:** fail. The routing happens inside the agent turn, so replacing it saves nothing.
+- **`gong/connector.py:192`:** fail. It searches an HTTP error body, which only chooses between raising `_CursorExpiredError` and `raise_for_status`. No turn or call is skipped.
+- **`session_loading.py:863`:** fail. It checks the stored text for "generation was stopped" to set `stop_reason` while building packets. No turn is skipped.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```
+
+The `handle_anthropic_messages` record (`810512bd8af2`) is missing from the JSON. I never saw its `Where` line, only the heading, and I won't guess a path:line for it. The verdict is fail.

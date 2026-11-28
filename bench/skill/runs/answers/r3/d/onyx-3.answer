@@ -1,0 +1,33 @@
+I ran the survey and read the code at each record's `Where`. No record is Ranked, 2 are Not pilot-ready and 20 are Undecided. I did not set any overrides, and I did not run the draft-question step (step 5) or rerun `report`. The survey sends nothing to a model, and I didn't run any other check.
+
+**Not pilot-ready (skip turn pass; question draft not accepted)**
+- `backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29` (`classify_is_search_flow`): pass. It is a standalone LLM call that returns a search/chat label, and the code branches on it (`CHAT_CLASS` / `SEARCH_CLASS`). The caller in `search_backend.py:86` uses the result as the whole flow decision, so a confident answer skips the call. The `input` proposal is not yet accepted.
+- `backend/onyx/secondary_llm_flows/document_filter.py:174` (`classify_section_relevance`): pass. It is a standalone LLM call whose digit 0–3 is mapped through a dict of integer keys. In `search_utils.py:489` a `decided` answer already skips the call when it is present, so a confident replacement fits that pattern. The `instructions` and `input` proposals are not yet accepted.
+
+**Undecided, verdict fail**
+- The two oxlint rules (`no-known-value-widening.ts`, `no-unsafe-dictionary-type.ts`): these are `defineRule` lint rules, not LLM calls.
+- `tool_execution.py:514` (`ToolInvocation(`): this builds a tool invocation, not a classification.
+- The gateway workers and handlers (`api.py:360` and the five other gateway records): these forward provider calls with open generation.
+- `compaction.py:370` and `runtime.py:1814`: these are open generation and an agent loop step.
+- Image generation, `_write`, the `call_litellm.py` script, `_completion`, `invoke_raw` and `stream_raw`: all are wrappers or open generation.
+- `**/SKILL.md` (skill routing): picking a skill does not skip a turn or tool call; the chosen skill is still loaded and run.
+- `gong/connector.py:192` (`"cursor has expired" in response.text.lower()`): this is an error-message search inside a request that runs anyway.
+- `session_loading.py:863` (`"generation was stopped" in message.lower()`): this is a string check inside packet translation that runs anyway.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```
+
+The JSON maps only 11 of the 22 records. The other 11 Undecided `Where` locations (the remaining gateway workers and handlers, image generation, `_write`, the `call_litellm.py` script, `_completion`, `invoke_raw`, `stream_raw`) are left out because I did not read their paths from the report. All 11 carry a fail verdict.

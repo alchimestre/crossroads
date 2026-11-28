@@ -1,0 +1,30 @@
+Survey ran: 35 units, 32 records, 6 not rejected. Ranked is empty. I read the code at each `Where` and gave a verdict; I set no overrides.
+
+**Not pilot-ready**
+- `evals/simple_evals/simpleqa_eval.py:158` (`grade_response`): **pass**. It is a standalone grader LLM call whose answer is mapped to a closed A/B/C choice, and a confident answer skips that call.
+  - **Labels:** CORRECT, INCORRECT and NOT_ATTEMPTED. I did not write a criterion for each; that is still to do.
+  - **Reference:** none. The repo holds no transcripts or logs with the right answer.
+  - **Proposed fields:** I did not check `instructions` and `input`, so both are still unaccepted.
+  - **Fallback:** defer to the grader LLM, accepted by default.
+
+**Undecided**
+- `multi_agents/agents/editor.py:45` (`plan_research`): **fail**. It asks for a JSON outline of title, date and sections, which is open generation. The answer is not a closed choice, and no branch on it skips a turn.
+- `multi_agents/agents/utils/llms.py:20` (`call_model`): **fail**. It is a provider wrapper, and the decision lives in its callers.
+- `evals/simple_evals/simpleqa_eval.py:125` (`evaluate_example`): **pass**. It is the caller of the same grader call as `grade_response` and branches on the grade string. It duplicates the `:158` record.
+- `frontend/nextjs/lib/research/run.ts:251` (`reduceRun`): **fail**. The `/browsing/i` check only picks a display label inside a reducer that runs anyway. Nothing is skipped.
+- `frontend/nextjs/lib/research/run.ts:334` (`reduceRun`): **fail**. The `/final/i` check decides whether to emit a UI log step inside the same reducer. Nothing is skipped.
+
+The 26 rejected records failed `judges text` (exact, prefix or type checks), so I did not review them.
+
+I did not rerun `report`, since no overrides or question edits were made.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "pass",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "pass",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

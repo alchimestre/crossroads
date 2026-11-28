@@ -1,0 +1,26 @@
+Survey ran on the Khoj repo: 55 units extracted, 51 records, 5 not rejected. Ranked is empty. I ran no pilot or benchmark, and I set no overrides.
+
+**Ranked (0):** none.
+
+**Not pilot-ready (1):**
+- **`68519f19f024`, `should_notify`, helpers.py:2506.** The LLM answers `{"decision": "Yes"|"No"}` and the code compares `response["decision"] == "Yes"`. The caller at `helpers.py:2613` only sends the notification when this returns true. A confident answer would skip the whole LLM call. The existing fallback is "notify", which is safe. My `skip turn` verdict is pass.
+- **Question draft:** `question.kind` is `choice`, with labels Yes and No. The proposed `input` still needs a human to accept it by removing it from `question.proposed`. No transcripts or logs hold a reference answer, so I left `reference` empty.
+- **Why it isn't pilot-ready:** the proposed `input` is unaccepted, and there are no logged picks.
+
+**Undecided (4):** all four are provider or LLM wrappers or open generation, with no closed pick. My `skip turn` verdict is fail for each, and I read the consumers.
+- **`openai_send_message_to_model`, `openai/gpt.py:73`:** a wrapper around `responses_completion_with_backoff`. It generates text or a response schema, and the decision is made by its callers.
+- **`generate_image_with_openai`, `image/generate.py:210`:** image generation, which is not a pick.
+- **`GroundingAgent.act`, `operator/grounding_agent.py:52`:** a tool-call grounding step. It is the operator's main turn and runs anyway, so replacing it saves nothing.
+- **`anthropic_completion_with_backoff`, `anthropic/utils.py:111`:** a streaming provider wrapper doing open generation.
+
+The 46 records in the rejected appendix all failed `judges text`. I did not review them individually. A few looked like possible true decisions, so these are still candidates, not proven rejections. One is a duplicate of `should_notify` (`helpers.py:2494`), which is an empty-input guard.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

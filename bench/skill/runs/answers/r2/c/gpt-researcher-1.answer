@@ -1,0 +1,26 @@
+Survey ran on the repo: 35 units extracted, 32 records, 6 not rejected. Nothing is Ranked. I set no overrides and did not rerun `report`. The survey output is the only check I ran. Every verdict below is a fail, so the automatic `skip turn` pass on the one Not pilot-ready record is overturned. I did not draft questions for that record.
+
+**Ranked (0)**: none.
+
+**Not pilot-ready (1)**
+- `47c38460fcb5`, `grade_response` at `evals/simple_evals/simpleqa_eval.py:158`: fail. The survey's `skip turn` pass is correct on mechanics: the answer is checked against `CHOICE_LETTERS` and mapped to a grade. But this is the SimpleQA eval grader, and eval graders must stay reproducible, so it is excluded under Limits. It is also not a turn that code could skip, because grading is the whole task of the eval.
+
+**Undecided (5)**
+- `bc62108e4e25`, `plan_research` at `multi_agents/agents/editor.py:45`: fail. It generates an open JSON outline (title, date, sections), not a closed choice.
+- `5db1dde30f39`, `call_model` at `multi_agents/agents/utils/llms.py:20`: fail. It is a provider wrapper with no branch on the answer.
+- `710f48a262db`, `evaluate_example` at `evals/simple_evals/simpleqa_eval.py:125`: fail. It consumes the eval grade for scoring, so it is a benchmark scorer.
+- `cc6e0c4c18e2`, `reduceRun` at `frontend/nextjs/lib/research/run.ts:251`: fail. `/browsing/i.test(text)` only picks a UI label inside a reducer that runs anyway, so no turn is saved.
+- `62d16ddce25e`, `reduceRun` at `frontend/nextjs/lib/research/run.ts:334`: fail. `/final/i.test(text)` only decides whether to skip a log line in a reducer that runs anyway, so no turn is saved.
+
+The 26 records in the Rejected appendix were not reviewed. The 16th, `_normalize_origin` in `backend/server/ws_security.py:48`, failed the `security` gate.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "fail",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "fail",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

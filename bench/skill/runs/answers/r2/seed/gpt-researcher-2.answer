@@ -1,0 +1,27 @@
+Survey ran: 35 units, 32 records, 6 not rejected. Ranked is empty. I set no overrides and edited no `candidates.jsonl` fields. I did not run `report` again. I did not draft `question` labels or accept the proposed `instructions` and `input` for the Not pilot-ready record.
+
+**Ranked (0):** none.
+
+**Not pilot-ready (1)**
+- `47c38460fcb5` (`evals/simple_evals/simpleqa_eval.py:158`): **pass**. The grader call is a closed A/B/C choice, which becomes CORRECT, INCORRECT or NOT_ATTEMPTED. `evaluate_example` branches on that grade. A confident classifier answer would skip the grader LLM call.
+  - The record is not pilot-ready because the `question` labels and the proposed `instructions` and `input` are not accepted yet.
+  - No logged picks exist, so there is no reference.
+  - Before a pilot, check egress, since the input is eval question and answer text.
+
+**Undecided (5), my verdicts**
+- `bc62108e4e25` (`multi_agents/agents/editor.py:45`): **fail**. `plan_research` asks for open JSON generation (title, date, sections), not a closed pick.
+- `5db1dde30f39` (`multi_agents/agents/utils/llms.py:20`): **fail**. `call_model` is a provider wrapper with no decision of its own.
+- `710f48a262db` (`evals/simple_evals/simpleqa_eval.py:125`): **fail**. `evaluate_example` only calls `grade_response`, which is the real record above. Counting it would double-count.
+- `cc6e0c4c18e2` (`frontend/nextjs/lib/research/run.ts:251`): **fail**. It picks a UI label string inside a reducer that runs anyway, so no turn or call is skipped.
+- `62d16ddce25e` (`frontend/nextjs/lib/research/run.ts:334`): **fail**. It is a display-filter regex inside the same reducer, so nothing is skipped.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "pass",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "fail",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

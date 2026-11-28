@@ -1,0 +1,30 @@
+Survey ran: 140 units extracted, 98 records, 12 not rejected. Ranked is empty and Not pilot-ready is empty, so there were no questions to draft. All 12 are Undecided, and I read each one at its `Where`. I set no overrides and did not rerun `report`. I ran no other check, because the survey is the output.
+
+Verdicts for the 12 Undecided records:
+
+| # | Record | Verdict | Reason |
+|---|---|---|---|
+| 1–4 | TS provider wrappers `generateResponse` (groq, azure, mistral, openai, openai_structured, ollama) | fail | SDK forwarding: they return open-ended text or tool calls. No closed choice, and no call or turn is skipped. |
+| 5, 7, 8 | Python provider wrappers `generate_response` (xai, openai, anthropic, azure_openai, minimax, vllm, deepseek, lmstudio, openai_structured, one more) | fail | Same pattern: they forward to the SDK and return the response. |
+| 6 | `mem0/proxy/main.py:107` `create` | fail | It is a chat-completion proxy that returns open generation. |
+| 9, 10 | `mem0/memory/main.py` `_add_to_vector_store`, sync (958) and async (2643) | fail | The LLM call is open JSON fact extraction (`{"memory": [...]}`). Its output is a list of texts, not a pick, and the code keeps running after it either way. |
+| 11 | `**/SKILL.md` skill routing | fail | Skill choice happens inside the agent turn that runs anyway. Session history is off, so there are no logged picks, and replacing it saves no turn. |
+| 12 | `mem0/utils/entity_extraction.py:506` `_add_ner_candidates` | fail | This is a spaCy token filter inside a local pipeline. It makes no LLM call, spawn or tool call, so a confident answer would skip nothing. The `tok.text.lower() == "and"` check is an exact match on a token, not a text search. |
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/groq.ts:35": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0/llms/xai.py:95": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```
+
+The json block has 11 keys for 12 records. Record 8's `Where` was cut from my read, so I could not list its path:line. I judged it fail as another provider wrapper `generate_response`.

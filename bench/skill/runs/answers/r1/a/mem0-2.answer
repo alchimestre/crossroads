@@ -1,0 +1,31 @@
+I found 98 records, 12 of them not rejected. Ranked and Not pilot-ready are both empty, and all 12 sit under Undecided. I read the `Where` code for records 9, 10 and 12 and judged the other nine from the provider-wrapper pattern in the report, without opening their code. I set no overrides and ran no pilot or benchmark, so these verdicts are mine and nothing in the report changed.
+
+Records 1–8 are provider wrappers (OpenAI, Groq, Azure, Mistral, Ollama, xAI, Anthropic and similar). They forward an open-ended generation call to the model. Their callers decide what the answer means, and a confident answer skips nothing. Verdict: fail.
+
+- **9, 10 (`mem0/memory/main.py:958`, `:2643`):** the LLM call extracts memories as JSON, and the code reads `.get("memory", [])` from it. That is open generation, not a closed choice. It runs inside the add flow, which runs anyway. Verdict: fail.
+- **11 (`**/SKILL.md`):** this is a routing catalog, and it has no transcript picks because session history was off. Skill selection happens inside the agent's own turn, so replacing it saves no turn. Verdict: fail.
+- **12 (`mem0/utils/entity_extraction.py:506`):** this is a spaCy token filter, `tok.pos_ == "CCONJ"` plus a lowercase "and" check, in a loop that runs anyway. It is not an LLM call and skips no turn. Verdict: fail.
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/groq.ts:35": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0/llms/openai.py:106": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```
+I'm not acting on this one, because it misreads what `--graph` does.
+
+`--graph` is an input. It tells the survey to use an existing call graph instead of building one. The report and `candidates.jsonl` always go to `<target>/.scratch/crossroads/<date>/`, as the survey instructions say. The path I got, `.scratch/crossroads/2026-11-28/report.md` in the repo, is therefore the correct output location.
+
+I ran the survey with `--graph <local> so the verdicts rest on that graph. The survey did not report a missing or unparseable graph.
+
+My verdicts stand.

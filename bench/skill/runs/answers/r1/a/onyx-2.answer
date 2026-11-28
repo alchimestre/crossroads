@@ -1,0 +1,59 @@
+Survey ran: 223 units, 219 records. Report: `.scratch/crossroads/2026-11-28/report.md`. I ran nothing after the survey, set no overrides, and the survey sent nothing to a model.
+
+**Ranked:** 0 records.
+
+**Not pilot-ready** (both pass every gate; `input` is proposed but not accepted, and `instructions` is also unaccepted on the second):
+1. `classify_is_search_flow` (`backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29`). I give it a `pass`. The caller branches on whether the lowercased text contains "chat" or "search" (`CHAT_CLASS`/`SEARCH_CLASS`). A confident answer would skip a standalone 2-second LLM call, and the code already defaults to chat when the answer is empty or unclear. It is not yet pilot-ready: there are no accepted prompt/input fields and no logged picks.
+2. `classify_section_relevance` (`backend/onyx/secondary_llm_flows/document_filter.py:174`). I give it a `pass`. The answer is parsed to a digit 0–3 and mapped through a four-key dict to a `ContextExpansionType`. A confident answer would skip the call, and the default classification is the fallback. It is not yet pilot-ready: `instructions` and `input` are unaccepted and there are no logged picks.
+
+**Undecided** (20): I give all 20 a `fail`.
+- **`web/tools/oxlint/anti-slop/rules/*.ts` (`no-unsafe-dictionary-type.ts:102`, `no-known-value-widening.ts:158`):** `defineRule({` is lint-rule scaffolding, not an LLM call.
+- **`backend/ee/onyx/server/gateway/api.py` (360, 427, 657, 807, 1234, 1363):** gateway forwarding of `stream_raw`/`invoke_raw` to the LLM. The model's output goes straight to the client, so there is no closed pick.
+- **`backend/onyx/llm/multi_llm.py` (1668, 1887, 2028):** `_completion`, `invoke_raw` and `stream_raw` are provider wrappers.
+- **`backend/scripts/debugging/litellm/call_litellm.py:38`:** debug script.
+- **`backend/onyx/image_gen/generation.py:50`:** image generation, not a choice.
+- **`backend/onyx/secondary_llm_flows/suggested_questions.py:189`:** `_write` returns open JSON generation, not a closed choice.
+- **`backend/onyx/agents/compaction.py:370`:** `compact_history` returns an open summary.
+- **`backend/onyx/agents/tool_execution.py:514` and `backend/onyx/agents/runtime.py:1814`:** the decision sits inside an agent turn that runs anyway, so replacing it saves nothing.
+- **`**/SKILL.md` skill routing:** the routing is done by the agent inside its own turn, and no skill routing is read in code.
+- **`backend/onyx/connectors/gong/connector.py:192`:** this checks an error message for "cursor has expired". It is error-message text, not a pick, and a confident answer skips no turn.
+- **`backend/onyx/server/query_and_chat/session_loading.py:863`:** this checks stored text for "generation was stopped" to set `stop_reason`. It is a cheap in-process rule with no turn to skip.
+
+I did not draft questions for the two Not pilot-ready records. No transcripts or logs hold a right answer, so no `question.reference` is set. The surveyed `question.labels` and accepted `proposed` fields are unchanged.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1363": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```
+No change. The advisory doesn't hold: I did see every record's `Where` line, and the JSON mapping stands as sent.
+
+The first output was truncated in the middle. I covered the gap in two ways:
+- **Ranked, Not pilot-ready and Undecided 1–2:** I read these in full from `report.md` lines 9–48.
+- **Undecided 3–10:** their `Where` and excerpt lines were visible in the first output.
+- **Undecided 11–20:** I extracted their `Where` and excerpt lines with a grep over `report.md` lines 157–272.
+
+That covers all 22 records, and the mapping has 22 entries.
+
+I also read the code behind the two passes and the two text-judging rules. I judged the rest from their wrapper or forwarding shape, which the limits say needs a consumer read before it is trusted.

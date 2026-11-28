@@ -1,0 +1,25 @@
+All 12 records are undecided, and I verdicted all 12 "fail". Nothing is Ranked or Not pilot-ready, and I set no overrides. I read only the two records whose verdict depended on consumer code (`mem0/memory/main.py:958`, `mem0/utils/entity_extraction.py:506`). The rest I judged from the report excerpts.
+
+The survey extracted 140 units and 98 records, of which 12 were not rejected. I did not read the 86 in the rejected appendix. The report is at `.scratch/crossroads/2026-11-28/report.md`.
+
+- **Records 1–8** (provider wrappers: Groq/Azure/Mistral/Ollama/OpenAI in TS, the Python `generate_response` family, `proxy/main.py`): these forward chat completions. The output is open generation, and no code branches on it to skip a turn. Fail.
+- **Records 9 and 10** (`mem0/memory/main.py:958` and `:2643`): the LLM returns JSON `{"memory": [...]}` with a list of extracted facts, which is open extraction, not a closed choice. An empty result only skips a save, and the call runs anyway. Fail.
+- **Record 11** (`**/SKILL.md` skill routing): there is no code gate here. Skill selection happens inside the agent's own turn, so replacing it saves no turn. Fail.
+- **Record 12** (`mem0/utils/entity_extraction.py:506`): this is a spaCy token filter inside entity extraction that runs anyway, so it skips nothing. Fail.
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/groq.ts:35": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "mem0/llms/azure_openai.py:151": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```

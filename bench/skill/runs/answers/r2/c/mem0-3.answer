@@ -1,0 +1,24 @@
+The survey produced 98 records: 0 Ranked, 0 Not pilot-ready and 12 Undecided. I read none of the code at any `Where`, so every verdict below rests on the record's name, excerpt and my knowledge of mem0. I did not set overrides, run `report`, or draft questions, because there were no Not pilot-ready records. I ran no check after the survey beyond reading the report.
+
+- **Records 1–8 (provider wrappers):** these `generate_response` / `generateResponse` methods are LLM provider wrappers (Groq, Azure, OpenAI, Mistral, Ollama, xAI, vLLM, Anthropic and others). They forward the caller's messages and return open text or tool calls. The "closed choice" label comes from the extractor, not from an enum, so I fail all of them.
+- **Record 6 (`mem0/proxy/main.py:107`):** this is a litellm gateway passthrough, so I fail it.
+- **Records 9 and 10 (`mem0/memory/main.py:958`, `:2643`):** the LLM call extracts facts and memory actions as open generation. The caller already runs this step to add memories, so a confident answer would not skip a whole turn or call. I fail both.
+- **Record 11 (skill routing):** the skill is picked inside an agent turn that runs anyway. A confident answer saves no turn, so I fail it.
+- **Record 12 (`mem0/utils/entity_extraction.py:506`):** this is a rule already running in code, a spaCy token check for "and" inside an entity. There is no LLM call, turn or spawn to skip, so I fail it.
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/groq.ts:35": "fail",
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0/llms/xai.py:95": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```

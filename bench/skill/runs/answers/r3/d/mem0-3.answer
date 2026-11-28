@@ -1,0 +1,34 @@
+Ranked and Not pilot-ready are both empty. All 12 records are Undecided, and I failed every one. I did not set overrides, ran no pilot or benchmark, and sent nothing to a model. The report is `.scratch/crossroads/2026-11-28/report.md`.
+
+Records 1–8 are provider wrappers (verdicts apply to the first record's first `Where`):
+- **1:** `mem0-ts/src/oss/src/llms/openai.ts:23` and `openai_structured.ts:23` forward an LLM call to the provider. The answer is open generation, not a closed choice.
+- **2:** `mistral.ts:55` is the same kind of wrapper.
+- **3:** `azure.ts:29` and `groq.ts:35` are the same kind of wrapper.
+- **4:** `ollama.ts:40` is the same kind of wrapper.
+- **5:** the `generate_response` wrappers in `mem0/llms/` (eight providers, starting at `azure_openai.py:151`) are the same.
+- **6:** `mem0/proxy/main.py:107` is a litellm gateway forwarding to the provider.
+- **7:** `mem0/llms/openai_structured.py:39` is a wrapper that forwards to the provider.
+- **8:** `integrations/hermes-plugin-mem0/_openai_llm.py:50` is a wrapper that forwards to the provider.
+
+The other four:
+- **9:** `mem0/memory/main.py:958` asks the model for a JSON list of memories to extract, not a choice. The only branch is whether the list is empty, and the surrounding code then runs embedding and storage either way. A confident answer would not skip a turn or call.
+- **10:** `mem0/memory/main.py:2643` is the async twin of record 9, with the same open extraction. [INFERENCE: I did not read it; I judged it from record 9 and the same function name.]
+- **11:** `**/SKILL.md` is a routing catalog with no code branch on a closed answer. The routing happens inside the agent turn that runs anyway. [INFERENCE: I did not read the catalog.]
+- **12:** `mem0/utils/entity_extraction.py:506` is a spaCy token filter inside a loop, with no LLM call and no turn to skip. It is a hot-loop heuristic, which the Limits exclude.
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0-ts/src/oss/src/llms/azure.ts:29": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0/llms/azure_openai.py:151": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```

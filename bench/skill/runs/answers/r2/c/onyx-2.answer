@@ -1,0 +1,57 @@
+Read the code for the key ones.
+Survey ran: 223 units extracted, 219 records. Ranked is empty because no record has the 30 or more real logged picks a pilot needs. Two records are Not pilot-ready and 20 are Undecided. I set no overrides, and I did not run the pilot or benchmark. `report` reran after my question edits and it still shows both as "not pilot-ready".
+
+**Not pilot-ready (both skip turn: pass)**
+- **`9eb3963e8b4e`** (`search_flow_classification.py:29`): an LLM call with a 2 s timeout, chosen between chat and search.
+  - The caller, `search_backend.py:86`, branches on it, so a confident answer skips the call.
+  - It is not security-related and the fallback is accepted.
+  - The `question` now has labels, the input `user_query`, and `input` accepted.
+  - It has no reference and no logged picks yet.
+- **`e52bddecde07`** (`document_filter.py:174`): a per-section LLM call returning 0 to 3.
+  - Its answer feeds a dict and the caller drops, keeps or expands the section, so a confident answer skips the call.
+  - Labels 0 to 3 and the input are set, and `instructions` and `input` are accepted.
+  - A `decision_client` path already exists as an alternative decider.
+  - It has no reference and no logged picks yet.
+
+**Undecided (my verdicts, all fail)**
+- **`web/tools/oxlint/.../no-known-value-widening.ts:158`, `no-unsafe-dictionary-type.ts:102`:** these are lint rules, not LLM calls.
+- **`tool_execution.py:514`:** this builds a `ToolInvocation`, not a decision.
+- **`compaction.py:370`:** open summary generation.
+- **`ee/onyx/server/gateway/api.py:360`, `:427`, `:657`, and the same pattern at the other two gateway locations:** gateway forwarding of raw streams.
+- **`runtime.py:1814`:** this is the agent turn loop itself.
+- **`generation.py:50`:** image generation.
+- **`suggested_questions.py:189`:** open JSON generation.
+- **`call_litellm.py:38`:** a debug script.
+- **`multi_llm.py:1668`, `:1887`, `:2028`:** provider wrappers.
+- **`**/SKILL.md`:** skill routing, a prose decision made inside a turn that runs anyway.
+- **`gong/connector.py:192`:** a search of an HTTP error message.
+- **`session_loading.py:863`:** it checks a stored message for "generation was stopped", but that is code with no turn to skip.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:(anthropic_stream_worker)": "fail",
+  "backend/ee/onyx/server/gateway/api.py:(handle_responses_request)": "fail",
+  "backend/ee/onyx/server/gateway/api.py:(handle_anthropic_messages)": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```
+
+The `Where` lines for the last three gateway records (`_anthropic_stream_worker`, `handle_responses_request`, `handle_anthropic_messages`) are keyed by function name, not path:line. I did not read their `Where` lines from the report, so those three keys are placeholders.

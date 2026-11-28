@@ -1,0 +1,29 @@
+Survey ran: 55 units extracted, 51 records, 5 not rejected. Ranked is empty. No overrides were set. I did not run `report` again, so the verdicts below are not in the report. I read only `should_notify` (helpers.py:2489-2521) for this pass. The four Undecided verdicts rest on the function names, which the survey instructions say is not enough on its own.
+
+**Ranked (0):** none.
+
+**Not pilot-ready (1)**
+- `68519f19f024`, `src/khoj/routers/helpers.py:2506`, `should_notify`. My verdict is pass.
+  - It makes one LLM call returning JSON `{"decision": "Yes"|"No", "reason": ...}`.
+  - The code compares `response["decision"] == "Yes"`. A confident answer would skip that LLM call.
+  - The fallback on error is `return True` (notify), so the existing path stays as the fallback.
+  - Remaining gap: the proposed `question.input` is not accepted, and no labels or criteria are drafted. Suggested labels: Yes = the response has new, actionable content worth notifying; No = empty, error or "nothing to report".
+  - There are no transcripts or logged picks, so there is no reference and no pilot yet. Logging real picks with `picks-snippet` comes first.
+
+**Undecided (4)**. My verdict is fail on all four. They are LLM calls in provider wrappers or open generation, with no closed pick.
+- `0341f503f723`, `src/khoj/processor/conversation/openai/gpt.py:73`: wrapper around `responses_completion_with_backoff`, a pass-through of model output.
+- `df165c1a812c`, `src/khoj/processor/operator/grounding_agent.py:52`: `chat.completions.create` generating operator actions. This is open generation inside a turn that runs anyway.
+- `dbee8f83f55c`, `src/khoj/processor/image/generate.py:210`: image generation. It has no label set.
+- `ce92d8c9a590`, `src/khoj/processor/conversation/anthropic/utils.py:111`: streaming wrapper around `client.beta.messages.stream`, a pass-through.
+
+**Rejected appendix (46):** all are rule-based branches that failed `judges text`. These are exact or `typeof` checks, prefix checks, `message.role ==` and `block.type !=`. Examples: the Obsidian `innerText ===` spinner checks, `get_conversation_command` using `startswith("/notes")`, and the `should_notify` empty-input guard.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

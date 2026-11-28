@@ -1,0 +1,51 @@
+The survey ran and found 98 records. Ranked and Not pilot-ready are both empty, and 12 records are Undecided. I did not run the Pilot or Benchmark steps. I set no overrides and did not rerun `report`; the verdicts below are my own and are not written to `candidates.jsonl`. I judged these 12 from the report's `Where` and `Excerpt` lines, plus a grep of `mem0/memory/main.py` for `response_format`. I did not read the code at every `Where` as the survey step asks.
+
+| # | id | Verdict | Reason |
+|---|---|---|---|
+| 1–4 | `5b2aecb5b1c2`, `d8a64cda54c9`, `cbdf603ba8bb`, `5b7e5fe72d71` | fail | These are the TypeScript provider wrappers `generateResponse` for OpenAI, Groq, Azure, Mistral and Ollama. They forward the model's output, and no code branches on it to skip a turn. |
+| 5–8 | `4d641f9fd89f`, `a1d1df1a2bdf`, `60fc4a0ef0e2`, `e62177f86848` | fail | These are the Python provider wrappers and the litellm proxy `create`. They are SDK forwarding with open generation. |
+| 9–10 | `68ebf27b041a`, `c380c9a9cbf3` | fail | These are the `_add_to_vector_store` calls in `mem0/memory/main.py` (lines 963 and 2649). They ask for `json_object` output, which is an open fact-extraction result and not a closed label. The LLM call is the extraction step itself, so no turn is skipped. |
+| 11 | `d26869002c9f` | fail | This is skill routing from `**/SKILL.md`. It is prose guidance with no code branch, and the pick happens inside an agent turn that runs anyway. |
+| 12 | `fa1b0d304012` | fail | This is a spaCy token check on part of speech and text in `_add_ner_candidates`. It is local entity-extraction logic and skips no turn, spawn or tool call. |
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/groq.ts:35": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0/llms/azure_openai.py:151": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```
+The advisory is right that I only skimmed the code. I'll read the code at each `Where` now.
+I read the code at the `Where` locations for records 1–10 and 12, and the Python, spaCy and extraction code confirms my first verdicts. For record 11 I only listed the `SKILL.md` files and did not open any of them. The report shows no code at that `Where`, so its fail rests on the catalog being prose guidance. I set no overrides and did not rerun `report`. Ranked and Not pilot-ready are empty, so they add no keys.
+
+- **1–4, TypeScript wrappers (`openai.ts`, `groq.ts`, `azure.ts`, `mistral.ts`, `ollama.ts`, `openai_structured.ts`):** each takes `messages`, `responseFormat` and `tools` from the caller and returns the content or tool calls unchanged. Nothing in them branches on the answer.
+- **5–8, Python wrappers (`openai.py`, `openai_structured.py`, the other provider files, the hermes `_openai_llm.py`) and the litellm proxy `create`:** same pattern, an SDK call that returns the model's answer without branching on it. In `proxy/main.py` the memory add and fetch happen before the LLM call. The completion is returned as an open response and does not choose a path.
+- **9–10, `mem0/memory/main.py` lines 958 and 2643:** the call requests `json_object`. The code parses it into `extracted_memories`, and a fact list is open output, not a closed choice. The only branch is `if not extracted_memories`, which is a saved-messages shortcut after the call has already run, so it skips no call.
+- **11, `**/SKILL.md`:** this is a routing catalog, the prose "Choose which skill handles the request." There is no code branch, and the agent picks a skill inside a turn that runs anyway.
+- **12, `entity_extraction.py:506`:** a spaCy token check (`pos_ == "CCONJ"`) inside local candidate filtering. No LLM call, turn or tool call is involved.
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/groq.ts:35": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0/llms/azure_openai.py:151": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```

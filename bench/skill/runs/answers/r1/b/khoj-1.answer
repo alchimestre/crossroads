@@ -1,0 +1,31 @@
+Survey done: 55 units extracted, 51 records, 5 not rejected. I set no overrides and edited no `candidates.jsonl` fields, so the report still shows `skip turn` as unknown for the 4 Undecided records. I ran no check after the survey. The user was unavailable, so the verdicts below are mine.
+
+**Ranked: none.**
+
+**Not pilot-ready (1)**
+- `68519f19f024`, `should_notify` (`src/khoj/routers/helpers.py:2506`):
+  - **Verdict: pass.** The code branches on `response["decision"] == "Yes"`, so a confident answer skips the LLM call on the scheduled-automation path.
+  - **Open item:** the proposed `input` is not accepted yet. I did not edit it.
+  - **Draft question:** kind `choice`, labels `Yes` and `No`. Yes means the user should be notified of the automation response. No means the response is not worth a notification. No transcript or log holds a reference answer, so I would leave `question.reference` empty.
+  - **Fallback:** the code returns `True` (notify) on error, and the fallback was accepted.
+  - **Risk:** the `should_notify` prompt (`prompts.to_notify_or_not`) is a template, so the survey proposes no `instructions` and `input` lists argument names only.
+
+**Undecided (4), all fail**
+- `openai_send_message_to_model` (`gpt.py:73`): provider wrapper that returns open-ended generation. No closed choice.
+- `generate_image_with_openai` (`generate.py:210`): image generation. No closed choice.
+- `GroundingAgent.act` (`grounding_agent.py:52`): the tool call carries free-form coordinates and arguments that the caller consumes inside a turn that runs anyway, so replacing it saves nothing.
+- `anthropic_completion_with_backoff` (`anthropic/utils.py:111`): provider wrapper that streams open-ended generation. No closed choice.
+
+I read the code only for `should_notify` and `GroundingAgent.act`. The other three fails rest on their names and the survey excerpts, not on the consumers.
+
+The report's Rejected appendix lists 46 more records. I read the first 17 and none are LLM calls (mostly Obsidian UI checks, plus a security-named `authenticate` in `configure.py`). I did not read the remaining ones, nor the later Undecided/Rejected parts of `report.md` past line 280.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

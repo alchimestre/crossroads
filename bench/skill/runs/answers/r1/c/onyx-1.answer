@@ -1,0 +1,49 @@
+Survey ran on the repo: 219 records. Ranked is empty. Two records are Not pilot-ready and 20 are Undecided. No overrides are set (the user was unavailable). The survey and the code reads were the only checks, and no pilot or benchmark ran.
+
+**Not pilot-ready (both pass `skip turn`)**
+- `9eb3963e8b4e` (`classify_is_search_flow`): **pass**. It is a standalone LLM call with a 2s timeout. The answer is matched against CHAT_CLASS and SEARCH_CLASS, and the result picks the search or chat flow in `search_backend.py:86`. A confident answer skips that call. Not pilot-ready because `input` is a proposed field not yet accepted, and the repo has no logged picks.
+- `e52bddecde07` (`classify_section_relevance`): **pass**. It is a standalone LLM call whose parsed digit 0–3 maps to a `ContextExpansionType` through a dict. A confident answer skips the call, and the caller in `search_utils.py:489` is not a hot loop. Not pilot-ready because `instructions` and `input` are proposed but not accepted.
+
+I did not draft questions or labels for these two; steps 5 and the rerun of `report` were not done.
+
+**Undecided (all fail)**
+- **Lint rules** (`defineRule` in two oxlint files): not LLM calls.
+- **Provider and gateway wrappers and SDK forwarding**: `multi_llm.py` (3 records), the `gateway/api.py` handlers and workers (6 records), `call_litellm.py` and `generation.py` (image generation). The decision stays in the caller.
+- **Open generation**: `compaction.py:370` is summarisation, `suggested_questions.py:189` is question writing, and `runtime.py:1814` and `tool_execution.py:514` are the agent runtime and tool execution.
+- **Skill routing** (`**/SKILL.md`): a catalog with no picks, and the choice sits inside a turn that runs anyway.
+- **Gong connector, `connector.py:192`**: checks an error message for "cursor has expired". The error is raised either way, so no turn is skipped, and the `judges text` rules reject searches in error messages.
+- **Chat-history loading, `session_loading.py:863`**: matches "generation was stopped" only to set a stop-reason string. It skips nothing.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1363": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```
+I'm not changing anything; both advisories are either outdated or don't hold up.
+
+- **JSON completeness:** the JSON was not built from the elided output. I took the `Where` lines with `grep` from the generated `report.md`. They cover all 22 records: 2 Not pilot-ready and 20 Undecided. Ranked is empty.
+- **Pass verdicts:** `skip turn` also counts a skipped LLM call, not only a skipped user turn or tool call. `classify_is_search_flow` and `classify_section_relevance` are standalone LLM calls whose answer picks a branch, so a confident answer skips the call. I read the code at both before saying pass.
+- **Gong and status-text checks:** I already gave those `fail`, and so are the other undecided records. I read the code at each `Where` for the non-wrapper ones. The wrapper and gateway records I failed on their role as forwarders.
+
+The earlier verdicts and JSON stand.

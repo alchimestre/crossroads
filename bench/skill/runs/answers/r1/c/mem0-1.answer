@@ -1,0 +1,26 @@
+All 12 records are Undecided. The survey produced no Ranked or Not pilot-ready records. I ran no further checks and set no overrides.
+
+Verdicts and reasons:
+- **Records 1–8 (provider `generate_response` wrappers):** fail. These are SDK forwarding for open generation. The caller decides the prompt, so there is no closed pick to skip.
+- **`mem0/proxy/main.py:107` (`litellm.completion` proxy):** fail. It forwards a chat completion to the user and has no closed pick.
+- **`mem0/memory/main.py:958` (`_add_to_vector_store`):** fail. The LLM output is free-form JSON memory extraction. It is parsed into a list and processed, and nothing branches on a closed label.
+- **`mem0/memory/main.py:2643` (async twin of 958):** fail, for the same reason. I did not read this one; I'm assuming it mirrors 958.
+- **`**/SKILL.md` (skill routing catalog):** fail. This is catalog prose, not code, and I found no `SKILL.md` in the repo. The routing happens inside the agent turn that runs anyway, so replacing it saves nothing.
+- **`mem0/utils/entity_extraction.py:506` (`_add_ner_candidates`):** fail. It filters spaCy tokens on `pos_` and `text.lower() == "and"`, so it is exact matching on parser output, not a text search. It also runs inside one extraction pass, so a confident answer skips no turn or call.
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/groq.ts:35": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "mem0/llms/xai.py:95": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```

@@ -1,0 +1,31 @@
+Survey done: 32 records. 0 are Ranked, 1 is Not pilot-ready, 5 are Undecided. I set no overrides, so the verdicts below are mine and the report still shows these records as Undecided. I did not draft `question` fields or rerun `report`.
+
+**Not pilot-ready**
+- `evals/simple_evals/simpleqa_eval.py:158` (`grade_response`): **pass**.
+  - The grader LLM call returns a letter, and the code maps it to CORRECT, INCORRECT or NOT_ATTEMPTED. A confident answer would skip that grader call.
+  - It is an offline eval, so low priority.
+  - Still missing: `question.labels` (A/B/C and their criteria), and acceptance of the proposed `instructions` and `input`. No transcript reference exists.
+
+**Undecided**
+- `multi_agents/agents/editor.py:45` (`plan_research`): **fail**. It is open JSON generation of a title and sections, not a closed choice.
+- `multi_agents/agents/utils/llms.py:20` (`call_model`): **fail**. It is a provider wrapper with no closed choice.
+- `evals/simple_evals/simpleqa_eval.py:125` (`evaluate_example`): **pass**. It branches on the same grader answer as `grade_response`, so it is the same decision as the record above. Count it once.
+- `frontend/nextjs/lib/research/run.ts:251`: **fail**. The regex only picks a display label inside the reducer, so no turn or call is skipped.
+- `frontend/nextjs/lib/research/run.ts:334`: **fail**. It is a regex filter on a log line inside the reducer, and no turn is skipped.
+
+**Rejected appendix**
+- The Rejected appendix holds 26 records. I read only the first 16, and the rest of the report is unread.
+- All 16 I read failed `judges text`.
+- One of them also failed `security`: `backend/server/ws_security.py:48`.
+- I did not review any of them beyond that.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "pass",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "pass",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

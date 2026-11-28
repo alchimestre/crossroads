@@ -1,0 +1,40 @@
+Survey ran on the repo with the supplied graph: 223 units, 219 records, 22 not rejected. Nothing sits under Ranked. Two records are Not pilot-ready and 20 are Undecided. I set no overrides and ran no pilot or benchmark. The report is `.scratch/crossroads/2026-11-28/report.md`.
+
+**Not pilot-ready (2)** — both are real closed-choice LLM calls whose answer the code branches on, so a confident answer skips the call. Both are `pass`.
+- `classify_is_search_flow` (`backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29`) picks between the search and chat flows with a 2 s timeout. It maps to a bool, and an unclear answer defaults to chat. This is the best candidate. Its `input` field is still proposed and not accepted.
+- `classify_section_relevance` (`backend/onyx/secondary_llm_flows/document_filter.py:174`) parses a digit 0–3 and indexes a dict of four integer keys. A confident answer skips the call. Its `instructions` and `input` are still proposed and not accepted.
+
+**Undecided (20)** — all `fail`, from reading the code at each `Where` for the first four groups below, and from the report excerpts and names for the rest, which I did not open:
+- **Provider wrappers and gateway forwarding** (`gateway/api.py` lines 360, 427, 657, 807, 1234 and 1363; `multi_llm.py` lines 1668, 1887 and 2028; `call_litellm.py:38`): these pass open generation through with no closed choice.
+- **Open generation or tool plumbing** (`compaction.py:370`, `suggested_questions.py:189`, `image_gen/generation.py:50`, `tool_execution.py:514`, `runtime.py:1814`): the output is free text, images or a tool invocation, and any decision sits inside a turn that runs anyway.
+- **Oxlint rules** (`no-unsafe-dictionary-type.ts:102`, `no-known-value-widening.ts:158`): these are lint rules, not LLM calls.
+- **`**/SKILL.md`**: this is a skill-routing catalog, and the pick happens inside a turn that runs anyway.
+- **`gong/connector.py:192`**: this is an error-message string check that decides whether to raise. It skips no turn.
+- **`session_loading.py:863`**: this is a marker-string check that sets `stop_reason` while building packets. It skips no turn.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1363": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```

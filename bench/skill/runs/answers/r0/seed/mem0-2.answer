@@ -1,0 +1,27 @@
+All 12 records are Undecided. Ranked and Not pilot-ready are empty, so no pilot or benchmark applies. I set no overrides, and the verdicts below are mine. I did not rerun `report`. The one check was reading the code at `mem0/memory/main.py:958` and `mem0/utils/entity_extraction.py:506`.
+
+Survey: 140 units extracted, 98 records, 12 not rejected, 86 in the rejected appendix.
+
+| # | Record | Verdict | Reason |
+|---|---|---|---|
+| 1–8 | Provider wrappers (`d8a64cda54c9`, `5b7e5fe72d71`, `5b2aecb5b1c2`, `cbdf603ba8bb`, `4d641f9fd89f`, `60fc4a0ef0e2`, `e62177f86848`) and the litellm proxy (`a1d1df1a2bdf`) | fail | They forward `generate_response` or `create` to a provider and return open-ended text or tool calls. There is no closed choice, and no branch on the answer that skips a turn. |
+| 9–10 | `mem0/memory/main.py:958` and `:2643`, `_add_to_vector_store` | fail | The LLM extracts a JSON list of memories, which is open generation. The code only parses it and checks for an empty list. A confident answer would not skip the call. |
+| 11 | `**/SKILL.md` skill routing | fail | Decided inside a turn that runs anyway. There is no transcript data, and a confident pick saves nothing. |
+| 12 | `mem0/utils/entity_extraction.py:506`, `_add_ner_candidates` | fail | It is a spaCy token-level filter (`pos_ == "CCONJ"`) inside entity extraction. There is no LLM call, turn or tool call to skip. |
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/azure.ts:29": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0/llms/azure_openai.py:151": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```

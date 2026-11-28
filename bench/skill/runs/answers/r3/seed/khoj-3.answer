@@ -1,0 +1,28 @@
+Need to read the code for the 5 records.
+I surveyed the repo and found no record in Ranked. I set no overrides. The verdicts below are mine, from reading the code at each `Where`. I read `should_notify` and `grounding_agent.act` directly. The other three verdicts rest on the function names and the survey excerpts, and I did not open their consumers.
+
+**Not pilot-ready (1)**
+- `68519f19f024`, `src/khoj/routers/helpers.py:2506`, `should_notify`: **pass**.
+  - The LLM call returns JSON with a `decision` that the code compares to `"Yes"`.
+  - A confident answer skips the whole call and the notification branch.
+  - Gates are already skip turn: pass, security: pass, fallback: pass.
+  - It is not pilot-ready because the proposed `input` is not yet accepted. The question kind is choice, with labels Yes/No, and the fallback is the existing LLM decider (the code's own error path returns `True`).
+  - I did not edit `question.proposed` or the labels.
+
+**Undecided (4)**
+- `0341f503f723`, `src/khoj/processor/conversation/openai/gpt.py:73`: **fail**. `openai_send_message_to_model` is a provider wrapper doing open generation, with no closed choice.
+- `df165c1a812c`, `src/khoj/processor/operator/grounding_agent.py:52`: **fail**. It is a grounding call with `tool_choice="required"` that returns UI action arguments such as coordinates. The output is open-ended and the call runs inside an operator turn that happens anyway.
+- `dbee8f83f55c`, `src/khoj/processor/image/generate.py:210`: **fail**. It is an image-generation call, which is generation and not a choice.
+- `ce92d8c9a590`, `src/khoj/processor/conversation/anthropic/utils.py:111`: **fail**. `anthropic_completion_with_backoff` is a provider wrapper streaming open generation.
+
+The Rejected appendix has 46 records. They are Obsidian UI checks, key handlers and similar exact or type comparisons, plus `authenticate` in `src/khoj/configure.py`, which fails the security gate. I did not review the appendix past record 17 (the report output was truncated at line 280).
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

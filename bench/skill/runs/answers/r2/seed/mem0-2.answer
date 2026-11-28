@@ -1,0 +1,25 @@
+All 12 Undecided records are verdict "fail". The survey ranked nothing, so Ranked and Not pilot-ready are empty. I did not set any overrides, as instructed, and the Pilot and Benchmark sections are skipped. I ran the survey only. I did not rerun `report`, so no override or question draft is in `candidates.jsonl`. The survey found 140 units and 98 records: 12 undecided, 86 rejected.
+
+Verdicts and reasons:
+
+- **Records 1–8 (provider `generate_response` wrappers):** each one is a provider wrapper whose output is open-ended text or JSON generation, not a closed pick. Replacing it skips no turn, because the generation is the product. The files are the `mem0-ts` OpenAI/Azure/Groq/Mistral/Ollama LLM clients, the `mem0/llms/*` providers and `mem0/proxy/main.py:107` (a litellm passthrough). `integrations/hermes-plugin-mem0/_openai_llm.py` is the same kind.
+- **Records 9 and 10 (`_add_to_vector_store`, `mem0/memory/main.py`):** I read the sync call at line 958. It is an LLM extraction call whose JSON output is parsed into a list of memories. That is open generation, not a closed choice, and the call is the work of the turn, so there is no branch to skip.
+- **Record 11 (`**/SKILL.md` skill routing):** this is prose in a catalog, and the crossroads is the agent's own skill choice inside a turn that runs anyway. A confident answer skips no whole turn or call.
+- **Record 12 (`_add_ner_candidates`, `entity_extraction.py:506`):** a spaCy token check (`tok.pos_ == "CCONJ"` and `"and"`) inside a local entity-extraction function. It decides within a pure CPU step that runs regardless, and no LLM call, spawn or tool call can be skipped. I read only the excerpt for this one.
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/azure.ts:29": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0/llms/xai.py:95": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```

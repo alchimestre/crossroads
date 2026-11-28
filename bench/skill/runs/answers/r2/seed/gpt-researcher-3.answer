@@ -1,0 +1,24 @@
+Survey ran: 35 units, 32 records, 6 not rejected. I set no overrides, so the report still shows the original gate states.
+
+**Not pilot-ready**
+- `evals/simple_evals/simpleqa_eval.py:158` (`grade_response`): **pass**. The grader LLM returns A/B/C, and the code maps it to CORRECT, INCORRECT or NOT_ATTEMPTED. A confident answer skips the grader call. The code already shows the labels, but I did not write their criteria or accept the proposed `instructions` and `input` in `candidates.jsonl`. I did not fill `question.reference` either, since no transcripts or logs hold the right answers.
+
+**Undecided**
+- `multi_agents/agents/editor.py:45` (also `multi_agents/ag2/agents/editor.py:31`): **fail**. `plan_research` generates an open JSON outline (title, date, sections), which is not a closed choice.
+- `multi_agents/agents/utils/llms.py:20`: **fail**. `call_model` is a provider wrapper around `create_chat_completion`, not a decision.
+- `evals/simple_evals/simpleqa_eval.py:125` (`evaluate_example`): **pass**. It calls `grade_response` and branches on the grade, so it is the same decision as the 158 record.
+- `frontend/nextjs/lib/research/run.ts:251`: **fail**. The `/browsing/i` test only picks display text inside `reduceRun`, which runs anyway, so nothing is skipped.
+- `frontend/nextjs/lib/research/run.ts:334`: **fail**. `!/final/i.test(text)` only decides whether to add a UI log line inside the same loop, so nothing is skipped.
+
+**Rejected** (26 records, not listed here): the first 15 in the appendix fail `judges text` or `security`; I did not read the rest of the appendix (shown only to line 269 of 398).
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "pass",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "pass",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

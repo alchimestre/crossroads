@@ -1,0 +1,26 @@
+Survey ran. Ranked is empty. Not pilot-ready has 1 record and Undecided has 5. I set no overrides and did not rerun `report`. No pilot or benchmark ran.
+
+**Top of Ranked:** nothing.
+
+**Not pilot-ready**
+- `47c38460fcb5` (`simpleqa_eval.py:158`) passed the automatic `skip turn` gate, but I fail it. It is an eval grader, which the Limits say never to replace, and its result is scored rather than used to skip a turn. The question draft is moot: `instructions` and `input` stay proposed and unaccepted.
+
+**Undecided verdicts (I read `editor.py` and `run.ts`; the rest I judged from the record)**
+- `bc62108e4e25` (`editor.py:45`): fail. The `call_model` result is a free-form JSON plan (title, date, sections), not a closed choice. There is no branch to skip.
+- `5db1dde30f39` (`llms.py:20`): fail. It is a provider wrapper around `create_chat_completion` with open generation.
+- `710f48a262db` (`simpleqa_eval.py:125`): fail. It is the eval harness's caller of `grade_response`, so it is an eval scorer.
+- `cc6e0c4c18e2` (`run.ts:251`): fail. It only picks a UI progress label from the event text inside `reduceRun`. That turn runs anyway, so a confident answer skips nothing.
+- `62d16ddce25e` (`run.ts:334`): fail. It is the same reducer, deciding whether to skip logging a writing step inside a loop that runs anyway.
+
+Records 11–20 of the Rejected appendix were elided from the output I saw; the report file has them.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "fail",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "fail",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

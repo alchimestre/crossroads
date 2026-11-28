@@ -1,0 +1,25 @@
+Survey ran on the repo. It found 140 units and 98 records. 12 records are not rejected, and all 12 sit under Undecided. Ranked and Not pilot-ready are both empty. I did not set any overrides, so the verdicts below are mine only and the report was not rerun. 86 records are rejected, mostly for `judges text` or `security`.
+
+Verdicts on the 12 Undecided records (the report is at `.scratch/crossroads/2026-11-28/report.md`):
+
+- **1–8 (LLM provider wrappers):** fail. These are `generateResponse` and `generate_response` wrappers for OpenAI, Azure, Groq, Ollama, Mistral, Anthropic, xAI, DeepSeek, vLLM and LM Studio, plus the litellm proxy `create`. They forward open-ended chat completions with no closed label set, so a confident answer skips nothing.
+- **9–10 (`mem0/memory/main.py` `_add_to_vector_store`, sync and async):** fail. The LLM call extracts facts as free-form JSON, and the code parses and embeds the result. There is no closed choice, and the decision sits inside a turn that runs anyway.
+- **11 (`**/SKILL.md` skill routing):** fail. It is prose routing inside a turn that runs anyway. I traced no code branch that a confident answer would skip.
+- **12 (`mem0/utils/entity_extraction.py:506`):** fail. This is a spaCy token filter inside entity extraction. Skipping it saves no turn, spawn or tool call.
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/azure.ts:29": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "mem0/llms/azure_openai.py:151": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```

@@ -1,0 +1,33 @@
+Read the code for the 5 records.
+Edit the question via jq-free approach: use perl-less python? Edits must use the edit tool; I'll edit line 1 of candidates.jsonl after reading it whole.
+Survey found 55 units, 51 records, 5 not rejected. Ranked is empty. After my edit I reran `report`, and `should_notify` is still "not pilot-ready" because it has no logged picks (Occurrences unknown). No pilot or benchmark ran, and I set no overrides.
+
+**Not pilot-ready**
+- `should_notify` (`src/khoj/routers/helpers.py:2506`) is a Yes/No LLM call on `response["decision"] == "Yes"`.
+  - The verdict is pass: a confident answer skips the sync LLM call in `scheduled_chat` and takes the same branch.
+  - I wrote the question in `candidates.jsonl`: instructions, labels Yes/No with criteria, and input `original_query, executed_query, ai_response`. I accepted the input by clearing `proposed`.
+  - No reference is set because no logs or transcripts hold answers.
+  - The existing fallback on error is "notify", which matches the accepted fallback.
+
+**Undecided**
+My verdicts, which I did not set as overrides:
+- `grounding_agent.py:52` is fail. It is open tool-call generation of GUI actions with coordinates, not a closed choice, and no turn is skipped.
+- `generate.py:210` is fail. It is an image-generation API call with no branch on the answer.
+- `openai/gpt.py:73` is fail. It is a provider wrapper that forwards to the completion call.
+- `anthropic/utils.py:111` is fail. It is a provider wrapper around the streaming call.
+
+I read the code at the first two but not the two wrappers; their verdicts come from the survey excerpts and the function names.
+
+No question was drafted for the four Undecided records, because the code holds no single closed pick in any of them.
+
+Check run after my last edit: `survey.ts report`. It completed and the report shows the accepted question.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

@@ -1,0 +1,50 @@
+Survey ran: 219 records, 22 not rejected. **Ranked** is empty. I didn't write any question drafts (step 5) and didn't rerun `report`. No overrides were set.
+
+Report: `.scratch/crossroads/2026-11-28/report.md`. The report is dated 2026-11-28, not the stated today.
+
+## Ranked (0)
+None.
+
+## Not pilot-ready (2)
+Both have `skip turn`, `security` and `fallback` passing. Neither is pilot-ready because the proposed `input` (and `instructions` for #2) is not accepted. No log or transcript holds a reference answer for either.
+1. `backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29` (`classify_is_search_flow`). It returns a bool by substring-matching the answer against `CHAT_CLASS` and `SEARCH_CLASS`. A confident answer skips a standalone, latency-critical LLM call. **pass**. The labels are chat and search.
+2. `backend/onyx/secondary_llm_flows/document_filter.py:174` (`classify_section_relevance`). It parses a 0–3 digit and indexes a four-key dict into `ContextExpansionType`. A confident answer skips the per-section LLM call. **pass**. The labels are NOT_RELEVANT, MAIN_SECTION_ONLY, INCLUDE_ADJACENT_SECTIONS and FULL_DOCUMENT.
+
+## Undecided (20)
+I read the code for #1–#17 and #19–#20 only. #18 was not read; it is a catalog record (`skill routing`), judged from its type.
+
+- **Fail, #1–2:** the oxlint rules at `web/tools/oxlint/anti-slop/rules/` are lint-rule definitions with no LLM call.
+- **Fail, #3–17:** provider wrappers, gateways, streaming and open generation, with no closed answer.
+  - Tool execution, history compaction (free-form summary) and `_advance_loop`.
+  - `gateway/api.py` handlers and workers.
+  - `multi_llm.py` internals, image generation, suggested-question writing (a structured list) and the litellm debug script.
+- **Fail, #18:** skill routing at `**/SKILL.md`. The choice is made in prose inside a turn that runs anyway.
+- **Fail, #19:** `gong/connector.py:192` does an error-message substring check (`"cursor has expired"`) and then raises. That is a search of an error message, and it takes no LLM-call skip.
+- **Fail, #20:** `session_loading.py:863` checks `"generation was stopped"` in a stored message. It only sets a stop-reason field on a packet and skips no turn.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1363": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```

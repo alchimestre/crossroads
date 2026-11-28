@@ -1,0 +1,56 @@
+I ran the survey but did not write the drafts from steps 4 and 5 into `candidates.jsonl`, and I did not rerun `report`. The report is in `.scratch/crossroads/2026-11-28/report.md`. It extracted 223 units into 219 records, and 22 were not rejected. Session history was off, so the survey used no picks file. I checked nothing beyond the survey run, since this was a read-only task.
+
+**Ranked (0):** none.
+
+**Not pilot-ready (2):** both pass every gate. Each has an unaccepted proposed `input` (and `instructions` for the second), and neither has a labels list or a reference answer.
+- `backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29` (`classify_is_search_flow`) — verdict **pass**.
+  - The LLM output is a closed choice between a chat class and a search class, matched by substring.
+  - The call has a 2 s timeout and blocks the next UI action, so a confident model answer skips that LLM call.
+  - Draft question: labels are chat and search. Chat is the default when the answer is empty, unexpected, or contains both.
+  - No reference exists in the repo.
+- `backend/onyx/secondary_llm_flows/document_filter.py:174` (`classify_section_relevance`) — verdict **pass**.
+  - The answer is a digit 0–3 that maps to a `ContextExpansionType` through a dict. The labels are NOT_RELEVANT, MAIN_SECTION_ONLY, INCLUDE_ADJACENT_SECTIONS and FULL_DOCUMENT.
+  - A confident answer skips this LLM call.
+  - Draft question: one criterion per digit, taken from the prompt text.
+  - The default on failure is MAIN_SECTION_ONLY.
+
+**Undecided (20):** I give every one a **fail**.
+- The two `oxlint` rule files (`no-known-value-widening.ts`, `no-unsafe-dictionary-type.ts`) are lint-rule definitions, not LLM decisions.
+- `tool_execution.py:514` builds a `ToolInvocation`. `runtime.py:1814` calls `prepare` inside the agent loop. Both run inside a turn that happens anyway.
+- `compaction.py:370`, `suggested_questions.py:189`, `generation.py:50` and `call_litellm.py:38` are open generation or a debug script. They have no closed pick.
+- `gateway/api.py` (six records: lines 360, 427, 657, 807, 1234, 1363) and `multi_llm.py` (lines 1668, 1887, 2028) are provider forwarding wrappers.
+- `**/SKILL.md` is skill routing written as prose. It is not extracted code, and it is not a decision that skips a turn.
+- `gong/connector.py:192` is an HTTP retry check on "cursor has expired" in the response text. It has no LLM call and skips no turn.
+- `session_loading.py:863` is a text check on stored messages while loading a session. It has no LLM call and skips no turn.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1363": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```
+The advisory doesn't apply. I did read the saved report. After the first output was truncated, I printed the Undecided section from `report.md` directly, from record 18 onward. Records 1–17 were already visible in the first read, and 18–20 came from that second print.
+
+The report lists 20 Undecided records, and my JSON maps all 20. They are two `oxlint` rules, `tool_execution`, `compaction`, six gateway records, `runtime`, `generation`, `suggested_questions`, `call_litellm`, three `multi_llm` records, `**/SKILL.md`, `gong/connector.py` and `session_loading.py`. With the two Not pilot-ready records, that makes the 22 entries in the JSON.
+
+Nothing to change, and I ran no further checks.

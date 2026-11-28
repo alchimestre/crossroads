@@ -1,0 +1,44 @@
+Ranked is empty. The survey found 32 records, 6 of them not rejected. I read the code at each `Where` and have not set any overrides. The user was unavailable, so the verdicts below are my own.
+
+I ran only the survey and read the report and code. Nothing was piloted or benchmarked.
+
+**Ranked (0):** none.
+
+**Not pilot-ready (1)**
+- `47c38460fcb5`, `evals/simple_evals/simpleqa_eval.py:158` (`grade_response`):
+  - **Gates:** all three passed automatically, and it branches on the grader's letter.
+  - **Why it fails:** it is an eval grader. The instructions bar replacing eval graders because the decision has to be audit-reproducible. Skipping the call would also change the benchmark score itself. The branch maps the answer to a grade label and no turn is skipped.
+  - **Question:** none drafted. The proposed `instructions` and `input` stay unaccepted.
+
+**Undecided (5)**
+- `bc62108e4e25`, `multi_agents/agents/editor.py:45`:
+  - **Where it sits:** `plan_research` calls `call_model` with `response_format="json"`.
+  - **Why fail:** the answer is a free-form JSON outline (title, date, sections), not a closed choice. No branch skips a turn. The planning call is the turn's work.
+  - **Question:** none.
+- `5db1dde30f39`, `multi_agents/agents/utils/llms.py:20` (`call_model`):
+  - **Why fail:** it is a provider wrapper that forwards to `create_chat_completion` and returns open generation or parsed JSON. It has no branch.
+  - **Question:** none.
+- `710f48a262db`, `evals/simple_evals/simpleqa_eval.py:125` (`evaluate_example`):
+  - **Why fail:** this is the caller of the eval grader above. It compares `grade` with literals only to compute metrics, and it is a scorer, so it is not replaceable.
+  - **Question:** none.
+- `cc6e0c4c18e2`, `frontend/nextjs/lib/research/run.ts:251`:
+  - **Why fail:** `/browsing/i.test(text)` only picks a UI label string inside a reducer that runs anyway. No turn, spawn or tool call is skipped.
+  - **Question:** none.
+- `62d16ddce25e`, `frontend/nextjs/lib/research/run.ts:334`:
+  - **Why fail:** `!/final/i.test(text)` only decides whether to skip a UI timeline entry. The reducer runs regardless, so nothing is saved.
+  - **Question:** none.
+
+None of the five has a single closed pick that a model could replace, so I left their questions empty.
+
+The Rejected appendix holds 26 records. They are rule checks on exact values or types, such as `data.type === 'human_feedback'`, `status == "error"` and `endswith`. All failed the `judges text` gate. I did not read the elided middle of the list individually.
+
+```json
+{
+  "evals/simple_evals/simpleqa_eval.py:158": "fail",
+  "multi_agents/agents/editor.py:45": "fail",
+  "multi_agents/agents/utils/llms.py:20": "fail",
+  "evals/simple_evals/simpleqa_eval.py:125": "fail",
+  "frontend/nextjs/lib/research/run.ts:251": "fail",
+  "frontend/nextjs/lib/research/run.ts:334": "fail"
+}
+```

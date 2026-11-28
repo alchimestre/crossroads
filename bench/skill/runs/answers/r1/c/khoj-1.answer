@@ -1,0 +1,27 @@
+Survey ran: 55 units, 51 records, 5 not rejected. I changed no overrides and ran no pilot or benchmark. I stopped reading the report at line 281 of 628, so the later Rejected appendix entries are unread.
+
+**Ranked:** none.
+
+**Not pilot-ready (1):**
+- `68519f19f024`, `should_notify` at `src/khoj/routers/helpers.py:2506`.
+  - **Verdict: pass.** An LLM call returns `{"decision": "Yes"|"No"}` and the code compares it with `"Yes"`. A confident answer skips that call and decides whether to send the automation response. It is the only caller of the call (`helpers.py:2613`).
+  - **Fallback and question:** the fallback is accepted (defer to the current LLM decider, then notify on error). `question.kind` is choice with labels Yes and No. The `input` field is proposed but not yet accepted.
+  - **Why it can't pilot:** no logged picks exist, because the repo has no `crossroads-picks.jsonl` and session history was off.
+
+**Undecided (4):** all four are provider wrappers or open generation, so none is a closed choice.
+- `0341f503f723`, `src/khoj/processor/conversation/openai/gpt.py:73`: a chat completion wrapper. Verdict: fail.
+- `dbee8f83f55c`, `src/khoj/processor/image/generate.py:210`: image generation. Verdict: fail.
+- `df165c1a812c`, `src/khoj/processor/operator/grounding_agent.py:52`: an operator action-generation call inside a turn that runs anyway. Verdict: fail.
+- `ce92d8c9a590`, `src/khoj/processor/conversation/anthropic/utils.py:111`: a streaming completion wrapper. Verdict: fail.
+
+I only read the code for `should_notify`. The four fail verdicts come from the function names and the report excerpts, not from reading their consumers.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

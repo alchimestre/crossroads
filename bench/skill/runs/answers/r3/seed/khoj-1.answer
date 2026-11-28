@@ -1,0 +1,27 @@
+Need to read the code for the 5 records.
+Survey ran and found 51 records. None are Ranked, 1 is Not pilot-ready and 4 are Undecided. I did not set any overrides or accept any proposed fields. I ran only the survey and read the code at two of the `Where` locations (`helpers.py:2506` and `grounding_agent.py:52`). The verdicts for the other three are inferred from the survey excerpts and function signatures, not from reading their code.
+
+**Ranked:** none.
+
+**Not pilot-ready**
+- `68519f19f024` is `should_notify` at `src/khoj/routers/helpers.py:2506`. My verdict is **pass**. It makes a standalone LLM call, and the code branches on `response["decision"] == "Yes"`. A confident answer would skip that call and decide whether to notify. The survey's `skip turn` gate already passed it.
+- It is not pilot-ready because the proposed `input` is not accepted. The question kind is `choice` with labels Yes/No, and each still needs a one-line criterion. The reference answer could come from the logged `decision`/`reason` values.
+- The fallback is `return True` on error, which is not the same as deferring to the current LLM decider. It needs a human look before accepting.
+
+**Undecided**
+- `0341f503f723` at `src/khoj/processor/conversation/openai/gpt.py:73` is `openai_send_message_to_model`, a provider wrapper over `responses_completion_with_backoff`. My verdict is **fail**: it is open generation, and no closed branch sits inside it.
+- `df165c1a812c` at `src/khoj/processor/operator/grounding_agent.py:52` is the grounding LLM `act`. My verdict is **fail**. It generates tool calls with free-form coordinates and arguments, and the `function_name ==` dispatch in `_parse_action` runs inside the turn that already happens.
+- `dbee8f83f55c` at `src/khoj/processor/image/generate.py:210` is `generate_image_with_openai`, an image generation call. My verdict is **fail**: it is open generation.
+- `ce92d8c9a590` at `src/khoj/processor/conversation/anthropic/utils.py:111` is `anthropic_completion_with_backoff`, a streaming provider wrapper. My verdict is **fail**: it is a wrapper, not a decision.
+
+The report is at `.scratch/crossroads/2026-11-28/report.md`; I read its first 280 lines. The remaining Rejected appendix entries (46 in total) were not opened. They are mostly Obsidian UI rules that failed `judges text`, plus a `security` fail on `authenticate`.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

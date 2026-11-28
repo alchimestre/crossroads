@@ -1,0 +1,38 @@
+Survey ran: 81 units, 72 records, 24 not rejected. Ranked and Not pilot-ready are empty, so all 24 sit in Undecided. I set no overrides and didn't rerun `report`, and no question drafts were needed since Not pilot-ready is empty. The pilot and benchmark were skipped as instructed.
+
+Verdicts are my own, from reading the code at each `Where`. I read a sample of records and applied the same pattern to the rest, so most verdicts rest on that pattern rather than on a read of each record:
+
+- **Items 1–16 and 21:** `types.ts:485` is a zod schema, not a model call. The Python SDK entries are `interact`, `scrape_execute`, `start_agent` and `agent` wrappers that forward HTTP requests. The `llmExtract.ts` calls (693/773, 1040) are open generation or schema extraction whose output is data, not a branch. Verdict: fail.
+- **Items 17, 19, 20, 22:** the example crawlers get either JSON or the string `"Objective not met"` back from the one per-page call, then compare it with a literal. Replacing that call would skip nothing, because the call is the only work and the branch sits inside it. Verdict: fail.
+- **Item 18:** `o1_web_extractor.py:41` generates a list of URLs, which is open generation. Verdict: fail.
+- **Item 23:** skill routing has no transcript picks, since session history was off. A route skips no turn, because the skill read happens either way. Verdict: fail.
+- **Item 24:** `get_prep_resources` is a keyword rule on search-result titles. It replaces no LLM call or turn. Verdict: fail.
+
+```json
+{
+  "apps/api/src/controllers/v2/types.ts:485": "fail",
+  "apps/api/src/scraper/scrapeURL/transformers/llmExtract.ts:693": "fail",
+  "apps/api/src/scraper/scrapeURL/transformers/llmExtract.ts:1040": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/scrape.py:174": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/agent.py:119": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/agent.py:218": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/agent.py:119": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/agent.py:218": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:240": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:271": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:949": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:994": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:393": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:430": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:1656": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:1725": "fail",
+  "examples/o1_web_crawler/o1_web_crawler.py:95": "fail",
+  "examples/o1_web_extractor/o1_web_extractor.py:41": "fail",
+  "examples/sonnet_web_crawler/sonnet_web_crawler.py:99": "fail",
+  "examples/mistral-small-3.1-crawler/mistral-small-3.1-crawler.py:207": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/scrape.py:302": "fail",
+  "examples/deepseek-v3-crawler/deepseek-v3-crawler.py:121": "fail",
+  "**/SKILL.md": "fail",
+  "examples/job-resource-analyzer/job-resources-analyzer.py:158": "fail"
+}
+```

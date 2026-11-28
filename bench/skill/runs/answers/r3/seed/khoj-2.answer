@@ -1,0 +1,27 @@
+Edit the record's question, then rerun report.
+The survey found 51 records and 5 were not rejected. Ranked is empty, Not pilot-ready has 1 record, and Undecided has 4. I set no overrides.
+
+I reran `report` after editing the question for `68519f19f024`, and it ran without errors. I ran no other check.
+
+**Not pilot-ready**
+- `68519f19f024`, `should_notify` at `helpers.py:2506`: verdict `skip turn` pass. The code compares the model's `decision` field to `"Yes"` and returns a bool. A confident answer would skip that LLM call. The fallback is already accepted and every gate passes.
+- I set the question to labels `Yes` and `No`, each with a one-line criterion. I wrote the instructions and accepted the proposed input as `original_query, executed_query, ai_response`.
+- I left `reference` empty because no transcripts or logs hold the right answers. That is why it is still not pilot-ready.
+
+**Undecided** (all four are provider wrappers or open generation, so none is a closed choice):
+- `0341f503f723`, `openai_send_message_to_model` at `gpt.py:73`: fail. It forwards to a completion call and returns free-form text. No branch depends on the answer.
+- `dbee8f83f55c`, `generate_image_with_openai` at `generate.py:210`: fail. Image generation returns base64 data, which is not a choice.
+- `df165c1a812c`, `GroundingAgent.act` at `grounding_agent.py:52`: fail. It forces a tool call and parses the actions inside the same turn, so replacing the decision saves nothing.
+- `ce92d8c9a590`, `anthropic_completion_with_backoff` at `anthropic/utils.py:111`: fail. It is an SDK streaming wrapper that returns open text.
+
+The 46 rejected records are mostly Obsidian UI checks and plain code branches. The `authenticate` rule at `configure.py:121` also failed the `security` gate.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

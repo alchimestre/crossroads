@@ -1,0 +1,40 @@
+Survey ran: 81 units, 72 records, 24 not rejected. Ranked is empty (0) and Not pilot-ready is empty (0), so no top-5 and no Not-pilot-ready reasons to report. All 24 survivors are under Undecided. I did not edit `candidates.jsonl` or set any overrides, and I did not rerun `report`. The `fail` verdicts below are my own and are not recorded anywhere.
+
+The verdicts rest on reading the code at `types.ts:485`, `o3-web-crawler.py:184`, `o1_web_extractor.py:41` and `job-resources-analyzer.py:158`. The other Python-SDK, `llmExtract.ts` and crawler-example records get the same verdict from their names, excerpts and shared patterns, which I did not read individually. Skill routing is a judgement from its excerpt alone.
+
+- **`types.ts:485`** is a zod request schema, not an LLM call. The literals and enums are request validation.
+- **`llmExtract.ts:693`, `:773`, `:1040`** are open-ended `generateText`/`generateObject` extraction. The model produces content, not a closed pick, so a confident answer skips nothing.
+- **Python SDK records** (`agent.py`, `aio/agent.py`, `scrape.py`, `aio/scrape.py`, `client.py`, `client_async.py`) are SDK forwarding wrappers: `start_agent`, `agent`, `interact` and `scrape_execute` pass requests through to the API. None is a decision.
+- **Crawler examples** (`find_objective_in_top_pages`) call an LLM per page and compare the answer to `"Objective not met"`. The same call also extracts the JSON, so it is open generation, not a closed choice. A confident "not met" would save only one cheap call inside a loop that still runs, and a "met" answer still needs the call for its content.
+- **`o1_web_extractor.py:41`** (`select_urls_with_o1`) generates a list of URLs from a schema with no closed labels.
+- **Skill routing (`**/SKILL.md`)** is a routing catalog, and the choice happens inside an agent turn that runs regardless.
+- **`job-resources-analyzer.py:158`** is a rule that buckets SERP titles by keyword. It calls no LLM and decides no turn or tool call, because only the bucketing changes.
+
+```json
+{
+  "apps/api/src/controllers/v2/types.ts:485": "fail",
+  "apps/api/src/scraper/scrapeURL/transformers/llmExtract.ts:693": "fail",
+  "apps/api/src/scraper/scrapeURL/transformers/llmExtract.ts:1040": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/agent.py:119": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/agent.py:218": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/agent.py:119": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/agent.py:218": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/scrape.py:174": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:240": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:271": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:949": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:994": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:393": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:430": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:1656": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:1725": "fail",
+  "examples/gpt-4.5-web-crawler/gpt-4.5-crawler.py:189": "fail",
+  "examples/o1_web_extractor/o1_web_extractor.py:41": "fail",
+  "examples/sonnet_web_crawler/sonnet_web_crawler.py:99": "fail",
+  "examples/mistral-small-3.1-crawler/mistral-small-3.1-crawler.py:207": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/scrape.py:302": "fail",
+  "examples/deepseek-v3-crawler/deepseek-v3-crawler.py:121": "fail",
+  "**/SKILL.md": "fail",
+  "examples/job-resource-analyzer/job-resources-analyzer.py:158": "fail"
+}
+```

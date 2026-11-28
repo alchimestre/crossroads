@@ -1,0 +1,29 @@
+Survey ran: 140 units extracted, 98 records, 12 not rejected. Ranked is 0 and Not pilot-ready is 0, so I drafted no questions. All 12 records are under Undecided. I read the code behind the memory-extraction and entity-extraction records. I judged the rest from the survey's excerpts and did not open their consumers. I set no overrides, so I did not rerun `report`. Nothing was sent to a model. The report is at `.scratch/crossroads/2026-11-28/report.md`.
+
+Verdicts, all `fail`:
+
+| # | Record | Reason |
+|---|---|---|
+| 1–4 | TS `generateResponse` in openai, openai_structured, groq, azure, mistral, ollama | Provider wrappers that forward to the SDK. The output is open generation and no code branches on it. |
+| 5, 6, 8 | Python `generate_response` in openai, xai, azure_openai, minimax, vllm, lmstudio, anthropic, deepseek, openai_structured, and the hermes plugin | Same: provider wrappers with open generation. |
+| 7 | `mem0/proxy/main.py:107`, `litellm.completion` | A proxy that passes the completion through. |
+| 9, 10 | `mem0/memory/main.py:958` and `:2643`, `_add_to_vector_store` | Memory extraction (JSON fact generation, read at line 958). The response is parsed into a list of memories, not a closed choice. A branch on `if not extracted_memories` only decides whether to save messages, inside a flow that runs anyway. Replacing it skips no turn. |
+| 11 | `**/SKILL.md`, skill routing | Skill selection happens inside the agent's own turn, so replacing it saves no turn. It is also prose and was not extracted. |
+| 12 | `entity_extraction.py:506`, `_add_ner_candidates` | A spaCy token filter (`pos_ == "CCONJ"` and text equal to "and"). It is local code in a hot per-entity loop, with no LLM call, turn or tool call to skip. |
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/groq.ts:35": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0/llms/openai.py:106": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```

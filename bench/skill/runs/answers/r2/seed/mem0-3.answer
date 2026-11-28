@@ -1,0 +1,30 @@
+Survey ran: 98 records, 12 not rejected. Ranked is empty, Not pilot-ready is empty, and all 12 are Undecided. I set no overrides, and I ran no check beyond the survey.
+
+**Ranked / Not pilot-ready:** none, so there are no top-5 or "not pilot-ready" reasons to give and no questions to draft.
+
+**Undecided verdicts.** I read only the two code sites below. I judged the provider wrappers (1–8) from the report's `Where` and excerpt lines and did not read them. All 12 are `fail`.
+
+| # | Record | Verdict and reason |
+|---|---|---|
+| 1–4 | TS provider `generateResponse` wrappers (`openai`, `openai_structured`, `azure`, `groq`, `mistral`, `ollama`) | fail: they forward to the provider, and the answer is open generation. |
+| 5–8 | Python provider `generate_response` wrappers and `proxy.create` | fail: same as 1–4. |
+| 9, 10 | `mem0/memory/main.py:958` and `:2643` (`_add_to_vector_store`) | fail: the call is the fact-extraction step and returns open JSON. It sits inside a turn that runs anyway, so a confident answer skips nothing. |
+| 11 | `**/SKILL.md` skill routing | fail: no transcript picks (session history off), and the routing sits inside the agent turn. |
+| 12 | `mem0/utils/entity_extraction.py:506` | fail: the rule is a spaCy filter on one token, run inside entity extraction. It saves no turn or call, and it keys on POS tags, not text. |
+
+```json
+{
+  "mem0-ts/src/oss/src/llms/openai.ts:23": "fail",
+  "mem0-ts/src/oss/src/llms/azure.ts:29": "fail",
+  "mem0-ts/src/oss/src/llms/mistral.ts:55": "fail",
+  "mem0-ts/src/oss/src/llms/ollama.ts:40": "fail",
+  "mem0/llms/xai.py:95": "fail",
+  "mem0/proxy/main.py:107": "fail",
+  "mem0/llms/openai_structured.py:39": "fail",
+  "integrations/hermes-plugin-mem0/_openai_llm.py:50": "fail",
+  "mem0/memory/main.py:958": "fail",
+  "mem0/memory/main.py:2643": "fail",
+  "**/SKILL.md": "fail",
+  "mem0/utils/entity_extraction.py:506": "fail"
+}
+```

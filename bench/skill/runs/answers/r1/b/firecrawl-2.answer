@@ -1,0 +1,49 @@
+Check the examples' consumers and llmExtract.
+Survey ran: 72 records, 0 Ranked, 0 Not pilot-ready, 24 Undecided. I did not run `report` again, set any overrides, or draft questions, so there are no Not-pilot-ready records to cover. No check was run after the survey. Nothing in the repo was edited. The verdicts below are mine and unconfirmed.
+
+**Pass (4)**
+- `9355111c5c37`, `8ad252dc5fe3`, `ff27e1711c7b` and `b72a66e0e491` are the example crawlers' `find_objective_in_top_pages`. Each runs an LLM call per page, then branches on `result != "Objective not met"`. A confident "not met" answer would skip the call and take the next-page branch. These are example scripts, not production code. Each reply is either JSON or the literal "Objective not met", so a classifier would have to pick which of the two the page needs.
+
+**Fail (20)**
+- `a1a30ce4a5bc` (`types.ts:485`) is a zod schema definition, not a decision.
+- `86d0c353658d` and `e16ecfe65fd4` are `generateCompletions` in `llmExtract.ts`. They are open structured-extraction generation, with no closed pick.
+- `b8c619a16edb`, `08fbf7498801`, `46a0dbc3d57a`, `db4301994860`, `6f913478ffdc`, `87948f1b3421`, `4154e2362159`, `b05249f44ee1`, `ae8fdb23becf`, `2f3e3e3be9af`, `a6eddc4925d3`, `736fd7ad40f7`, `15c780cec917` and `61595b9a4f6c` are Python SDK forwarding wrappers (`start_agent`, `agent`, `interact`, `scrape_execute`). They pass arguments to the API and make no choice.
+- `77eeb6da22f8` (`select_urls_with_o1`) returns a free-form list of URLs, so it is open generation.
+- `d26869002c9f` is skill routing from `SKILL.md` files. The choice is made inside the agent's own turn, which runs anyway, so replacing it saves nothing.
+- `e4f75eb84b6c` (`get_prep_resources`) is a keyword rule on result titles, inside a function that runs regardless. It skips no turn.
+
+```json
+{
+  "apps/api/src/controllers/v2/types.ts:485": "fail",
+  "apps/api/src/scraper/scrapeURL/transformers/llmExtract.ts:693": "fail",
+  "apps/api/src/scraper/scrapeURL/transformers/llmExtract.ts:1040": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/agent.py:119": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/agent.py:218": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/scrape.py:174": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/agent.py:119": "fail",
+  "apps/python-sdk/firecrawl/v2/methods/aio/agent.py:218": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:240": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:271": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:949": "fail",
+  "apps/python-sdk/firecrawl/v2/client_async.py:994": "fail",
+  "examples/gpt-4.5-web-crawler/gpt-4.5-crawler.py:189": "pass",
+  "apps/python-sdk/firecrawl/v2/client.py:393": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:430": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:1656": "fail",
+  "apps/python-sdk/firecrawl/v2/client.py:1725": "fail",
+  "examples/o1_web_extractor/o1_web_extractor.py:41": "fail",
+  "examples/sonnet_web_crawler/sonnet_web_crawler.py:99": "pass",
+  "examples/mistral-small-3.1-crawler/mistral-small-3.1-crawler.py:207": "pass",
+  "apps/python-sdk/firecrawl/v2/methods/scrape.py:302": "fail",
+  "examples/deepseek-v3-crawler/deepseek-v3-crawler.py:121": "pass",
+  "**/SKILL.md": "fail",
+  "examples/job-resource-analyzer/job-resources-analyzer.py:158": "fail"
+}
+```
+I re-read the `llmExtract.ts` call sites and the crawler consumers. Every verdict stays the same.
+
+- **`llmExtract.ts:693`, `:773` and `:1040`:** these are `generateText` and `generateObject` calls that extract data against a user schema and prompt. Their output goes to the caller as data, and nothing in the file branches on it to pick a path. That is open generation, so a confident answer skips nothing. They stay `fail`.
+- **Crawlers:** `sonnet_web_crawler.py:119`, `mistral-small-3.1-crawler.py:220` and `:226`, and `deepseek-v3-crawler.py:135` all compare the answer to the literal "Objective not met". I read the `o1_web_crawler.py` consumer earlier and it does the same. The `if` takes the next-page branch, so a confident answer would skip the per-page LLM call. They stay `pass`.
+- **Not read directly:** the other crawler variants (gpt-4.5, o3, o3-mini, o4-mini, gpt-4.1, llama4, haiku, claude3.7) are merged into the same records as the ones I read, so I applied the same verdict to them.
+
+The final JSON from my previous reply is unchanged.

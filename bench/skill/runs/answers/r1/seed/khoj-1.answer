@@ -1,0 +1,34 @@
+Read the code for the 5 records.
+Survey ran and `report.md` is written. It holds 51 records: 0 Ranked, 1 Not pilot-ready, 4 Undecided and 46 Rejected. I did not set any overrides, so the verdicts below are my own.
+
+**Ranked:** none.
+
+**Not pilot-ready**
+- `68519f19f024` `should_notify` (`src/khoj/routers/helpers.py:2506`) gets **pass**.
+  - It is a standalone LLM call that returns JSON, and the code branches on `response["decision"] == "Yes"`.
+  - A confident answer skips that whole LLM call and sends or suppresses the notification directly.
+  - The decision is not security-related, and the fallback (return `True`, which notifies) is accepted.
+  - What is missing is `question.input` still being unaccepted, and no logged picks or reference.
+  - Draft question: kind `choice`, labels `Yes` ("the response has new, relevant information worth notifying the user about") and `No` ("the response is empty, redundant, or the condition isn't met"). The criteria should be copied from the `prompts.to_notify_or_not` prompt text.
+  - I did not edit `candidates.jsonl`; the proposed `input` (`original_query`, `executed_query`, `ai_response`) should be checked and accepted by a human.
+  - `reference` should stay unset until real picks are logged.
+
+**Undecided** (all fail: provider wrappers or open generation, no closed pick)
+- `0341f503f723` `openai_send_message_to_model` (`gpt.py:73`) is a provider wrapper. Its callers in `helpers.py` pass the output on as generation.
+- `dbee8f83f55c` `generate_image_with_openai` (`generate.py:210`) returns an image, so there is nothing to branch on.
+- `df165c1a812c` `GroundingAgent.act` (`grounding_agent.py:52`) returns tool-call actions with arguments. The `function_name` dispatch sits inside the same turn, so replacing it saves nothing.
+- `ce92d8c9a590` `anthropic_completion_with_backoff` (`anthropic/utils.py:111`) is a provider wrapper for open generation.
+
+The leading undecided entries have no question to draft for the same reason: no closed pick.
+
+I ran no check after the survey beyond reading the report and the code at each `Where`.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

@@ -1,0 +1,24 @@
+Check should_notify and the four undecided briefly.
+I ran the survey and found no Ranked records. One record is Not pilot-ready, four are Undecided, and 46 are rejected. I did not run `report` again and did not touch `overrides`.
+
+**Not pilot-ready**
+- `68519f19f024` is `should_notify` at `src/khoj/routers/helpers.py:2506`. An LLM call returns JSON, and the code branches on `response["decision"] == "Yes"`. A confident answer skips the call and takes the notify or don't-notify branch. The caller at line 2613 is `scheduled_chat`, which runs the automation either way. I judge this a real `skip turn` pass.
+- It is not pilot-ready because the proposed `input` is not yet accepted and no logged picks exist. I did not write a question. The labels are Yes and No, but I have no reference data.
+
+**Undecided**
+- `0341f503f723` is `openai_send_message_to_model`. It is a provider wrapper that forwards to an open-ended completion with no closed choice, so I judge it fail.
+- `dbee8f83f55c` is `generate_image_with_openai`. It does image generation, which is not a decision, so I judge it fail.
+- `df165c1a812c` is `grounding_agent.act`. It produces open-ended operator actions inside a turn that runs anyway, so I judge it fail.
+- `ce92d8c9a590` is `anthropic_completion_with_backoff`. It is a streaming provider wrapper with open generation, so I judge it fail.
+
+I did not recheck the Rejected appendix. Those records fail the `judges text` gate. Examples are `startswith`, exact equality and `typeof` checks.
+
+```json
+{
+  "src/khoj/routers/helpers.py:2506": "pass",
+  "src/khoj/processor/conversation/openai/gpt.py:73": "fail",
+  "src/khoj/processor/image/generate.py:210": "fail",
+  "src/khoj/processor/operator/grounding_agent.py:52": "fail",
+  "src/khoj/processor/conversation/anthropic/utils.py:111": "fail"
+}
+```

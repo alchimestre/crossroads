@@ -1,0 +1,42 @@
+Survey ran and `report.md` was written. Nothing is in Ranked. I did not edit `candidates.jsonl` or rerun `report`, so no override is set and the Not pilot-ready questions (step 5) are not drafted. I ran no pilot, benchmark or other check.
+
+Report: `.scratch/crossroads/2026-11-28/report.md`. It covers 219 records: 0 Ranked, 2 Not pilot-ready, 20 Undecided, 197 in the Rejected appendix.
+
+**Not pilot-ready** (both already pass `skip turn` automatically)
+1. `9eb3963e8b4e`, `backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29`. It classifies a query as search or chat, and the caller `search_backend.py:86` consumes the result. It sits on a blocking UI path with a 2 s timeout. A confident answer would skip the call, so I give it pass. The `input` proposal still needs accepting, and no `question.labels` are drafted yet.
+2. `e52bddecde07`, `backend/onyx/secondary_llm_flows/document_filter.py:174`. It parses a digit 0–3 from the response and maps it through a four-key dict. A confident answer skips the call and takes that branch, so I give it pass. The `instructions` and `input` proposals still need accepting. Labels 0–3 map to `ContextExpansionType`, and each still needs a one-line criterion.
+
+**Undecided**
+All 20 get fail (my verdicts; I set no overrides).
+- **Lint rules**, records 1–2. `defineRule({` in the oxlint rules is not an LLM call.
+- **Open generation and provider wrappers**, records 3–17. These are compaction summarisation, the gateway `invoke_raw`/`stream_raw` pass-throughs, `_execute_tool`, `_advance_loop`, suggested-questions JSON writing, image generation, litellm and `multi_llm` wrappers. None has a closed choice; the answer is text that the consumer uses directly.
+- **Skill routing** (`**/SKILL.md`), record 18. It runs inside a turn that already happens, and session history was off.
+- **`gong/connector.py:192`**, record 19. It searches an error response for "cursor has expired". That saves no turn or call.
+- **`session_loading.py:863`**, record 20. It is a text check on a stored message that saves no turn or call.
+
+```json
+{
+  "backend/ee/onyx/secondary_llm_flows/search_flow_classification.py:29": "pass",
+  "backend/onyx/secondary_llm_flows/document_filter.py:174": "pass",
+  "web/tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts:102": "fail",
+  "web/tools/oxlint/anti-slop/rules/no-known-value-widening.ts:158": "fail",
+  "backend/onyx/agents/compaction.py:370": "fail",
+  "backend/ee/onyx/server/gateway/api.py:360": "fail",
+  "backend/ee/onyx/server/gateway/api.py:427": "fail",
+  "backend/ee/onyx/server/gateway/api.py:657": "fail",
+  "backend/ee/onyx/server/gateway/api.py:807": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1234": "fail",
+  "backend/ee/onyx/server/gateway/api.py:1363": "fail",
+  "backend/onyx/agents/tool_execution.py:514": "fail",
+  "backend/onyx/agents/runtime.py:1814": "fail",
+  "backend/onyx/secondary_llm_flows/suggested_questions.py:189": "fail",
+  "backend/onyx/image_gen/generation.py:50": "fail",
+  "backend/scripts/debugging/litellm/call_litellm.py:38": "fail",
+  "backend/onyx/llm/multi_llm.py:1668": "fail",
+  "backend/onyx/llm/multi_llm.py:1887": "fail",
+  "backend/onyx/llm/multi_llm.py:2028": "fail",
+  "**/SKILL.md": "fail",
+  "backend/onyx/connectors/gong/connector.py:192": "fail",
+  "backend/onyx/server/query_and_chat/session_loading.py:863": "fail"
+}
+```
