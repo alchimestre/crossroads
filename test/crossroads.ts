@@ -78,6 +78,14 @@ check(units.some((unit) => unit.class === "llm closed choice" && unit.location.s
 	check(!branchesOnAnswer(`const msg = await ${call};\nconst reason = msg.stop_reason;\nif (reason === 'tool_use') run();`, call), "a variable assigned from response metadata is not followed");
 	check(!branchesOnAnswer(`text = ${call}\nif "\`\`\`json" in text:\n    text = text.split("\`\`\`json")[1]`, call), "a literal searched for inside the answer is parsing, not a branch");
 	check(!units.some((unit) => unit.location.startsWith("safety.py")), "a .format(prompt=...) call and a log line mentioning a prompt are not LLM calls");
+	check(branchesOnAnswer(`raw = ${call}\nresponse = json.loads(clean_json(raw.text))\nok = response["decision"] == "Yes"`, call), "an answer parsed through json.loads is followed to its branch");
+	check(!branchesOnAnswer(`reply = ${call}\nif reply["type"] == "done":\n    return`, call), "a bracketed type field is response metadata, not a branch on the answer");
+	const wrapperRoot = mkdtempSync(join(tmpdir(), "crossroads-graph-"));
+	writeFileSync(join(wrapperRoot, "wrap.py"), "def ask(prompt):\n    return client.invoke(messages=[prompt])\n\ndef notify(text):\n    raw = ask(text)\n    response = json.loads(raw)\n    if response[\"decision\"] == \"Yes\":\n        return True\n    return False\n\ndef title(text):\n    return ask(text)\n");
+	const graph = { nodes: [{ id: "ask", label: "ask()", source_file: "wrap.py", source_location: "L1" }, { id: "notify", label: "notify()", source_file: "wrap.py", source_location: "L4" }, { id: "title", label: "title()", source_file: "wrap.py", source_location: "L11" }], links: [{ source: "notify", target: "ask", relation: "calls" }, { source: "title", target: "ask", relation: "calls" }] };
+	const viaGraph = codeUnits(wrapperRoot, graph).map((unit) => unit.location);
+	check(viaGraph.includes("wrap.py:5") && !viaGraph.includes("wrap.py:12") && !codeUnits(wrapperRoot).some((unit) => unit.location === "wrap.py:5"), "a call graph finds a wrapper caller that branches on the answer, and only that one");
+	rmSync(wrapperRoot, { recursive: true });
 	const repo = mkdtempSync(join(tmpdir(), "crossroads-churn-"));
 	const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: repo });
 	git("init", "-q");

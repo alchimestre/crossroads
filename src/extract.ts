@@ -102,12 +102,14 @@ const LANGUAGES = [
 
 type Match = { ruleId: string; text: string; file: string; range: { start: { line: number }; end: { line: number } } };
 
-export function codeUnits(root: string): Unit[] {
+export function codeUnits(root: string, graph?: CallGraph): Unit[] {
 	return LANGUAGES.flatMap((language) => {
 		const files = listFiles(root, language.glob).filter((path) => !TEST_FILE.test(`/${path}`));
 		if (!files.length) return [];
 		const matches = astMatches(root, language, files);
-		return [...branchUnits(matches), ...llmCallUnits(root, matches)];
+		const direct = llmCallUnits(root, matches);
+		const viaWrappers = graph ? wrapperCallerUnits(root, matches, graph).filter((unit) => !direct.some((known) => known.location === unit.location)) : [];
+		return [...branchUnits(matches), ...direct, ...viaWrappers];
 	});
 }
 
@@ -146,9 +148,50 @@ function branchUnits(matches: Match[]): Unit[] {
 
 function llmCallUnits(root: string, matches: Match[]): Unit[] {
 	return matches
-		.filter((m) => m.ruleId === "call" && !STRING_FORMAT.test(m.text) && PROMPT_ARGUMENT.test(m.text.replace(QUOTED, '""')))
+		.filter(isLlmCall)
 		.filter((m) => CLOSED_ANSWER.test(scopeText(matches, m)) || branchesOnAnswer(scopeText(matches, m), m.text))
 		.filter((m, index, calls) => !calls.some((outer, j) => j !== index && outer.file === m.file && outer.text.length > m.text.length && outer.text.includes(m.text)))
+		.map((m) => llmCallUnit(root, matches, m));
+}
+
+function isLlmCall(m: Match): boolean {
+	return m.ruleId === "call" && !STRING_FORMAT.test(m.text) && PROMPT_ARGUMENT.test(m.text.replace(QUOTED, '""'));
+}
+
+export type CallGraph = { nodes: Array<{ id: string; label: string; source_file?: string; source_location?: string }>; links: Array<{ source: string; target: string; relation: string }> };
+const CALLER_DEPTH = 3;
+
+// Calls a house wrapper makes to an LLM are found by walking a graphify call graph up from each LLM call's function;
+// a caller's call to the wrapper becomes a unit only when the caller branches on its answer.
+// shortcut: trusts graphify's `calls` edges, which miss calls in files it failed to parse; read GRAPH_REPORT.md warnings.
+export function wrapperCallerUnits(root: string, matches: Match[], graph: CallGraph): Unit[] {
+	const nodeOf = (fn: Match) => graph.nodes.find((node) => node.source_file === fn.file && Number(node.source_location?.slice(1)) === fn.range.start.line + 1);
+	const callersOf = new Map<string, string[]>();
+	for (const link of graph.links.filter((edge) => edge.relation === "calls")) callersOf.set(link.target, [...(callersOf.get(link.target) ?? []), link.source]);
+	const seeds = matches.filter(isLlmCall).map((m) => enclosing(matches, m)).flatMap((fn) => (fn ? [nodeOf(fn)?.id ?? ""] : [])).filter(Boolean);
+	const seen = new Set(seeds);
+	const units: Unit[] = [];
+	let frontier = [...seen];
+	for (let depth = 1; depth <= CALLER_DEPTH; depth++) {
+		const next = frontier.flatMap((callee) => (callersOf.get(callee) ?? []).filter((caller) => !seen.has(caller)).map((caller) => ({ caller, callee })));
+		for (const { caller } of next) seen.add(caller);
+		units.push(...next.flatMap(({ caller, callee }) => callSiteUnits(root, matches, graph, caller, callee)));
+		frontier = next.map(({ caller }) => caller);
+	}
+	return units;
+}
+
+function callSiteUnits(root: string, matches: Match[], graph: CallGraph, callerId: string, calleeId: string): Unit[] {
+	const caller = graph.nodes.find((node) => node.id === callerId);
+	const callee = graph.nodes.find((node) => node.id === calleeId);
+	const line = Number(caller?.source_location?.slice(1));
+	const fn = matches.find((m) => m.ruleId === "fn" && m.file === caller?.source_file && m.range.start.line + 1 === line);
+	if (!fn || !callee) return [];
+	const name = callee.label.replace(/^\./, "").replace(/\(\)$/, "");
+	const callsCallee = new RegExp(`(?:^|[\\w.])\\b${name}\\(`);
+	return matches
+		.filter((m) => m.ruleId === "call" && m.file === fn.file && m.range.start.line >= fn.range.start.line && m.range.end.line <= fn.range.end.line)
+		.filter((m) => callsCallee.test(m.text.split("\n")[0]) && branchesOnAnswer(fn.text, m.text))
 		.map((m) => llmCallUnit(root, matches, m));
 }
 
@@ -212,7 +255,7 @@ function importedDefinition(root: string, file: string, source: string, name: st
 const ASSIGNED_NAME = /(?:(\w+)|\{\s*(\w+)[^}]*\})\s*(?::[^=\n]+)?=\s*(?:await\s+)?$/;
 const ANSWER_PATH = String.raw`(?:\??\.\w+(?:\(\))?|\[[^\]\n]*\])*`;
 const LITERAL = String.raw`(?:["'\`\d]|(?:true|false|True|False)\b)`;
-const RESPONSE_METADATA = /\.(stop_reason|stopReason|finish_reason|finishReason|status|status_code|statusCode|role|type|model|usage|length)\b/;
+const RESPONSE_METADATA = /(?:\.|\[["'])(stop_reason|stopReason|finish_reason|finishReason|status|status_code|statusCode|role|type|model|usage|length)\b/;
 
 // A branch is a comparison of the answer with a literal, a membership test, or a switch/match on it; a truthiness or None check is not,
 // nor is a test of response metadata such as stop_reason, which says how the call ended, not what it answered.
@@ -228,9 +271,14 @@ function answerBranches(scope: string, call: string): string[] {
 	const name = assigned?.[1] ?? assigned?.[2];
 	if (!name) return [];
 	const afterCall = scope.slice(callStart + call.length);
-	const aliasOfAnswer = new RegExp(`\\b(\\w+)\\s*=\\s*${name}\\b${ANSWER_PATH}\\s*;?\\s*$`, "gm");
-	const aliases = [...afterCall.matchAll(aliasOfAnswer)].filter((alias) => !RESPONSE_METADATA.test(alias[0])).map((alias) => alias[1]);
-	const answer = `\\b(?:${[name, ...aliases].join("|")})\\b${ANSWER_PATH}`;
+	const names = [name];
+	for (let found = true; found; ) {
+		const aliasOfAnswer = new RegExp(`\\b(\\w+)\\s*(?::[^=\\n]+)?=\\s*(?:[\\w.]+\\()*\\b(?:${names.join("|")})\\b${ANSWER_PATH}\\)*\\s*;?\\s*$`, "gm");
+		const fresh = [...afterCall.matchAll(aliasOfAnswer)].filter((alias) => !RESPONSE_METADATA.test(alias[0])).map((alias) => alias[1]).filter((alias) => !names.includes(alias));
+		names.push(...fresh);
+		found = fresh.length > 0;
+	}
+	const answer = `\\b(?:${names.join("|")})\\b${ANSWER_PATH}`;
 	const branchOnName = new RegExp(`${answer}\\s*[=!]==?\\s*${LITERAL}|${answer}\\s+(?:not\\s+)?in\\s*(?:[[({]|[A-Z_]{2,})|\\b[A-Z_]{2,}\\s+(?:not\\s+)?in\\s+${answer}|\\b(?:switch|match)\\s*\\(?\\s*${answer}`, "g");
 	return [...afterCall.matchAll(branchOnName)].map((branch) => branch[0]).filter((branch) => !RESPONSE_METADATA.test(branch));
 }

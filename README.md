@@ -30,7 +30,7 @@ flowchart LR
 ```
 
 1. Add `skills/` to your agent's skill directories.
-2. Survey the target repo. `--picks` is optional; without it, the machine's agent and skill catalogs are left out.
+2. Survey the target repo. `--picks` is optional; without it, the machine's agent and skill catalogs are left out. `--graph` is optional: a graphify `graph.json` built at the target root (`graphify update <target>`) adds calls to house LLM wrappers whose caller branches on the answer.
 
 ```sh
 bun src/survey.ts survey <target> --picks <target>/.scratch/crossroads/picks.jsonl

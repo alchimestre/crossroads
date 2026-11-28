@@ -79,6 +79,8 @@ Output stays in `<target>/.scratch/crossroads/`. The survey adds `.scratch/` to 
 
 Machine-wide agent and skill catalogs join the survey only with `--picks`; catalogs inside the target always do.
 
+With `--graph <target>/graphify-out/graph.json` (built by `graphify update <target>` at the target root), the survey walks call edges up to 3 levels from each LLM call's function and adds caller call sites that branch on the answer. Calls in files graphify failed to parse are missed.
+
 Rank order: all gates pass, then class (LLM closed choice, harness branch, rule pretending to judge), then transcript occurrences, then line churn (commits that changed the matched code).
 
 An LLM call with an enum schema (`z.enum`, `Literal[...]`, JSON `enum`) gets its `question.labels` from the schema; add each label's criterion by hand.

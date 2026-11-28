@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { jevBackend } from "./backend.ts";
 import type { BenchCase } from "./bench.ts";
 import { readJsonl, runCase, scoreBenchDir, writeBench } from "./bench.ts";
-import type { Pick } from "./extract.ts";
+import type { CallGraph, Pick } from "./extract.ts";
 import { attachPicks, codeUnits, lineChurn, routingUnits } from "./extract.ts";
 import type { Sample } from "./pilot.ts";
 import { runPilot } from "./pilot.ts";
@@ -16,7 +16,7 @@ import { renderReport } from "./report.ts";
 
 const RUNS_DIR = join(".scratch", "crossroads");
 const USAGE = `usage:
-  survey <target-repo> [--picks picks.jsonl]   extract, gate, rank; writes <target>/.scratch/crossroads/<date>/
+  survey <target-repo> [--picks picks.jsonl] [--graph graph.json]   extract, gate, rank; --graph: graphify call graph built at <target-repo>
   report <run-dir>                             re-apply human edits in candidates.jsonl and regenerate report.md
   pilot <run-dir> <id> <samples.jsonl>         pilot one pilot-ready record
   bench <run-dir> <id> <cases.jsonl>           write bench/<id>/ for a record that passed its pilot
@@ -45,7 +45,9 @@ async function survey(args: string[]): Promise<void> {
 	const picks = picksPath ? readJsonl<Pick>(picksPath) : [];
 	// Machine-wide agent and skill catalogs are routing decisions of this harness, not of the target; only transcript picks can decide them.
 	const catalogs = picks.length ? routingUnits(target, installedAgentDirs(target), installedSkills(target)) : routingUnits(target);
-	const units = attachPicks([...catalogs, ...codeUnits(target)], picks);
+	const graphPath = flag(args, "--graph");
+	const graph = graphPath ? (JSON.parse(readFileSync(graphPath, "utf8")) as CallGraph) : undefined;
+	const units = attachPicks([...catalogs, ...codeUnits(target, graph)], picks);
 	const runsRoot = join(target, RUNS_DIR);
 	const runDir = join(runsRoot, new Date().toISOString().slice(0, 10));
 	const previousDir = previousRun(runsRoot, runDir);
