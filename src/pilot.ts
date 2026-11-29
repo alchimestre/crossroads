@@ -91,7 +91,7 @@ export function pickSnippet(record: CandidateRecord): string {
 		return [
 			"import json, os",
 			`with open(os.environ.get("CROSSROADS_PICKS", "crossroads-picks.jsonl"), "a") as picks:`,
-			`    picks.write(json.dumps({"kind": "${kind}", "choice": <CHOICE>, "input": <INPUT>}) + "\\n")`,
+			`    picks.write(json.dumps({"kind": "${kind}", "choice": <CHOICE>, "input": <INPUT>}, default=str) + "\\n")`,
 		].join("\n");
 	}
 	if (TYPESCRIPT_EXTENSIONS[extension]) {

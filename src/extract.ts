@@ -255,6 +255,11 @@ export function argumentNames(call: string): string[] {
 	return [...new Set(names)];
 }
 
+// A keyword argument's name is a parameter of the callee, not a variable in scope; only positional names can be read at the call.
+export function positionalArgumentNames(call: string): string[] {
+	return [...new Set([...call.replace(QUOTED, '""').matchAll(POSITIONAL_ARGUMENT)].map((match) => match[1]))];
+}
+
 const CONSTANT_NAME = /\b[A-Z][A-Z0-9_]+\b/g;
 const PYTHON_IMPORT = /^from\s+([\w.]+)\s+import\s+(\([^)]*\)|.*)$/gm;
 const TRAILING_DIGIT = /(?<![\w.])([0-9])$/;
