@@ -97,6 +97,12 @@ Edit the record's line in `candidates.jsonl`, then run `bun "$crossroads/src/sur
 
 Never set an override or `fallback.accepted: false` yourself: ask the user.
 
+# Rewrite
+
+For a record whose Evidence line says "label rewrite available", run `bun "$crossroads/src/survey.ts" rewrite <run-dir> <id>`. The diff names each branch of the if/elif chain on the LLM answer with a label, keeps the original conditions in their order inside a label function, and logs each pick to `crossroads-picks.jsonl`. Show the user the diff and apply it only after they approve. The rewrite never changes the prompt or the order of the tests, so the logged picks are what the LLM decides today; they become the pilot's `logged` reference. Jev replaces the call only after a pilot pass on those picks.
+
+No rewrite is offered when the answer is tested by separate ifs, when a condition tests more than the answer, or when another statement sits between the tests: one label could not reproduce those.
+
 # Pilot
 
 Only for a record in "Ranked". Write `samples.jsonl`, one `{"input", "logged"}` line per real pick. To log picks from code, run `survey.ts picks-snippet <run-dir> <id>`, paste the printed snippet after the decision, and replace `<CHOICE>` and `<INPUT>`; its lines go to `crossroads-picks.jsonl` (set `CROSSROADS_PICKS` to change the path) with kind `decision:<id>`. Take `input` and `choice` from those lines as `logged`. For transcript-backed routing, take them from `picks.jsonl`. Then:

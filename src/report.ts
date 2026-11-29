@@ -38,7 +38,7 @@ function renderRecord(record: CandidateRecord, position: number): string[] {
 	const failed = Object.entries(record.gates).filter(([, gate]) => gate.status !== "pass");
 	const occurrences = record.occurrences ? `${record.occurrences.count}` : "unknown";
 	const pilot = typeof record.pilot === "string" ? record.pilot : JSON.stringify(record.pilot);
-	const evidence = [record.churn == null ? "" : `${record.churn} commits changed these lines`, record.branchesOnAnswer ? "code branches on the LLM answer" : ""].filter(Boolean);
+	const evidence = [record.churn == null ? "" : `${record.churn} commits changed these lines`, record.branchesOnAnswer ? "code branches on the LLM answer" : "", record.rewritable ? `label rewrite available (\`survey.ts rewrite <run-dir> ${record.id}\`)` : ""].filter(Boolean);
 	return [
 		`### ${position}. \`${record.id}\` ${record.class}: ${record.heading}`,
 		"",

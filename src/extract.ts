@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { labelChain } from "./rewrite.ts";
 
 export type Source = "prompt text" | "harness code" | "session" | "other repo";
 export type CrossroadsClass = "llm closed choice" | "prompt instruction" | "harness branch" | "rule pretending to judge";
@@ -16,6 +17,7 @@ export type Unit = {
 	endLine?: number; // code units: last line of the matched statement
 	branchesOnAnswer?: boolean;
 	proposal?: Proposal;
+	rewritable?: boolean;
 };
 
 export type Occurrences = { count: number; samples: Pick[] };
@@ -221,6 +223,7 @@ function llmCallUnit(root: string, matches: Match[], m: Match): Unit {
 	unit.branchesOnAnswer = (hasLabels ? branches : branches.filter((branch) => !SENTINEL_COMPARISON.test(branch))).length > 0;
 	if (hasLabels) unit.options = Object.fromEntries(labels.map((label) => [label, ""]));
 	unit.proposal = { instructions: promptText(root, m.file, scope, m.text), input: argumentNames(m.text).join(", ") };
+	unit.rewritable = unit.branchesOnAnswer && typeof labelChain(scope, branches, m.file.endsWith(".py")) !== "string";
 	return unit;
 }
 
@@ -317,6 +320,20 @@ const SENTINEL_COMPARISON = /^\w+\s*[=!]==?\s*(["'`])(?!(?:yes|no|y|n|true|false
 // shortcut: follows the variable the call is assigned to through calls that take the answer as an argument, inside the enclosing function; an answer returned raw or passed on is not seen, trace data flow when recall matters.
 export function branchesOnAnswer(scope: string, call: string): boolean {
 	return answerBranches(scope, call).length > 0;
+}
+
+export type CallSite = { file: string; scope: string; scopeLine: number; call: string; branches: string[] };
+
+// Re-reads one surveyed call site, so a rewrite works from the same branches the survey counted.
+export function callSiteAt(root: string, location: string): CallSite | undefined {
+	const [file, line] = location.split(":");
+	const language = LANGUAGES.find((candidate) => candidate.name === (file.endsWith(".py") ? "Python" : "TypeScript"))!;
+	const matches = astMatches(root, language, [file]);
+	const call = matches.find((m) => m.ruleId === "call" && m.range.start.line + 1 === Number(line) && branchesOnAnswer(scopeText(matches, m), m.text));
+	if (!call) return undefined;
+	const fn = enclosing(matches, call);
+	const scope = fn?.text ?? call.text;
+	return { file, scope, scopeLine: (fn ?? call).range.start.line + 1, call: call.text, branches: answerBranches(scope, call.text) };
 }
 
 function answerBranches(scope: string, call: string): string[] {

@@ -7,12 +7,13 @@ import { jevBackend } from "./backend.ts";
 import type { BenchCase } from "./bench.ts";
 import { runCase, scoreBenchDir, writeBench } from "./bench.ts";
 import type { CallGraph, GraphGaps, Pick } from "./extract.ts";
-import { attachPicks, cleanCommit, codeUnits, lineChurn, parseGraphGaps, routingUnits } from "./extract.ts";
+import { argumentNames, attachPicks, callSiteAt, cleanCommit, codeUnits, lineChurn, parseGraphGaps, routingUnits } from "./extract.ts";
 import type { Sample } from "./pilot.ts";
 import { pickSnippet, runPilot } from "./pilot.ts";
 import type { CandidateRecord, RunDiff } from "./records.ts";
 import { applyGates, buildRecords, carryForward, diffRuns, gateStatus, rank, readJsonl, readVerdicts, VERDICTS_FILE, writeVerdicts } from "./records.ts";
 import { renderReport } from "./report.ts";
+import { labelChain } from "./rewrite.ts";
 
 const RUNS_DIR = join(".scratch", "crossroads");
 const USAGE = `usage:
@@ -20,6 +21,7 @@ const USAGE = `usage:
   report <run-dir>                             re-apply human edits in candidates.jsonl and regenerate report.md
   pilot <run-dir> <id> <samples.jsonl>         pilot one pilot-ready record
   picks-snippet <run-dir> <id>                 print the pick-logging snippet for a record's call site
+  rewrite <run-dir> <id>                       print a behaviour-preserving label rewrite of a record's call site as a diff
   bench <run-dir> <id> <cases.jsonl>           write bench/<id>/ for a record that passed its pilot
   bench-run <bench-dir> <model|current> <case-id> <rep 1-5>
   bench-score <bench-dir> <results.jsonl>`;
@@ -30,6 +32,7 @@ const commands: Record<string, (args: string[]) => Promise<void> | void> = {
 	report: (args) => saveRun(args[0], loadRecords(args[0]), null),
 	pilot,
 	"picks-snippet": ([runDir, id]) => console.log(pickSnippet(findRecord(loadRecords(runDir), id))),
+	rewrite,
 	bench,
 	"bench-run": async ([dir, decider, caseId, rep]) => console.log(JSON.stringify(await runCase(dir, decider, caseId, Number(rep), jevBackend()))),
 	"bench-score": ([dir, results]) => console.log(JSON.stringify(scoreBenchDir(dir, results), null, 2)),
@@ -138,6 +141,23 @@ function findRecord(records: CandidateRecord[], id: string): CandidateRecord {
 	const record = records.find((candidate) => candidate.id === id);
 	if (!record) throw new Error(`no record ${id}`);
 	return record;
+}
+
+function rewrite([runDir, id]: string[]): void {
+	const record = findRecord(loadRecords(runDir), id);
+	if (gateStatus(record) === "fail") throw new Error(`${id} is rejected: a rejected record never gets a rewrite`);
+	const root = resolve(runDir, "..", "..", "..");
+	const site = callSiteAt(root, record.locations[0]);
+	if (!site) throw new Error(`${record.locations[0]}: no LLM call whose answer drives a branch`);
+	const snippet = pickSnippet(record).replace("<INPUT>", argumentNames(site.call)[0] ?? "None");
+	const log = (indent: string, value: string) => snippet.replace("<CHOICE>", value).split("\n").map((line) => indent + line);
+	const chain = labelChain(site.scope, site.branches, site.file.endsWith(".py"), log);
+	if (typeof chain === "string") throw new Error(`${record.locations[0]}: no rewrite: ${chain}`);
+	const path = join(root, site.file);
+	const rewritten = join(mkdtempSync(join(tmpdir(), "crossroads-rewrite-")), site.file.split("/").at(-1)!);
+	writeFileSync(rewritten, readFileSync(path, "utf8").replace(site.scope, chain.scope));
+	const diff = spawnSync("diff", ["-u", "--label", `a/${site.file}`, "--label", `b/${site.file}`, path, rewritten], { encoding: "utf8" });
+	console.log(`Labels: ${chain.labels.join(", ")}\n${diff.stdout}`);
 }
 
 function previousRun(runsRoot: string, runDir: string): string | undefined {

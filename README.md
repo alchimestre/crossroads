@@ -61,6 +61,14 @@ bun src/survey.ts survey <target> --picks <target>/.scratch/crossroads/picks.jso
 bun src/survey.ts report <target>/.scratch/crossroads/<date>
 ```
 
+6. Print a label rewrite for a record whose Evidence line says "label rewrite available":
+
+```sh
+bun src/survey.ts rewrite <target>/.scratch/crossroads/<date> <id>
+```
+
+The diff moves the if/elif chain on the LLM answer into a label function that keeps the original conditions in order, branches on the returned label, and logs each pick. Every answer reaches the branch it reached before; the prompt is unchanged. It prints only; review and apply it yourself.
+
 ## Gates
 
 | Gate | Passes when | Otherwise |

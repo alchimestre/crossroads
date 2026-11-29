@@ -8,7 +8,8 @@ import type { DecisionBackend, Question } from "../src/backend.ts";
 import { effectiveConfidence, isFallback } from "../src/backend.ts";
 import type { BenchCase, RunResult } from "../src/bench.ts";
 import { HOLDOUT_CASES, PILOT_CASES, runCase, scoreBench, writeBench } from "../src/bench.ts";
-import { attachPicks, branchesOnAnswer, cleanCommit, codeUnits, lineChurn, parseGraphGaps, routingUnits, schemaLabels } from "../src/extract.ts";
+import { attachPicks, branchesOnAnswer, callSiteAt, cleanCommit, codeUnits, lineChurn, parseGraphGaps, routingUnits, schemaLabels } from "../src/extract.ts";
+import { labelChain } from "../src/rewrite.ts";
 import { applyGates, buildRecords, carryForward, gateStatus, humanEdited, rank, readVerdicts, recordId, VERDICTS_FILE, writeVerdicts } from "../src/records.ts";
 import { pickSnippet, runPilot } from "../src/pilot.ts";
 
@@ -355,4 +356,30 @@ function fullMatrix(cases: BenchCase[], make: (decider: RunResult["decider"], i:
 	writeVerdicts(target, [{ ...edited, overrides: { "skip turn": "fail" }, occurrences: { count: 1, samples: [{ kind: "skill", choice: "x", input: "private request", session: "s1", callId: "c1" }] } }]);
 	check(!readFileSync(join(target, VERDICTS_FILE), "utf8").includes("private request") && readVerdicts(target)[0].overrides["skip turn"] === "fail", "the verdicts file keeps the override but drops transcript samples");
 	rmSync(target, { recursive: true, force: true });
+}
+{
+	const rewriteRoot = mkdtempSync(join(tmpdir(), "crossroads-rewrite-"));
+	const python = "def decide(client, text):\n    answer = client.chat(messages=[text]).strip()\n    if answer == \"refund\":\n        return \"R\"\n    elif answer in (\"escalate\", \"urgent\"):\n        return \"E\"\n    elif answer != \"keep\":\n        return \"X\"\n    else:\n        return \"K\"\n";
+	const typescript = "const z = { enum: (labels: string[]) => labels };\nexport function decide(client: { chat: (request: { messages: string[]; schema: string[] }) => string }, text: string): string {\n\tconst Decision = z.enum([\"refund\", \"escalate\"]);\n\tconst answer = client.chat({ messages: [text], schema: Decision }).trim();\n\tif (answer === \"refund\") {\n\t\treturn \"R\";\n\t} else if (answer === \"escalate\") {\n\t\treturn \"E\";\n\t}\n\treturn \"K\";\n}\n";
+	writeFileSync(join(rewriteRoot, "decide.py"), python);
+	writeFileSync(join(rewriteRoot, "decide.ts"), typescript);
+	writeFileSync(join(rewriteRoot, "split.py"), "def split(client, text):\n    answer = client.chat(messages=[text])\n    if answer == \"a\":\n        log()\n    if answer == \"b\":\n        return 2\n");
+	const answers = ["refund", "escalate", "urgent", "keep", "something else", " refund "];
+	const outputs = (file: string, runner: string[]) => spawnSync(runner[0], [...runner.slice(1), file, JSON.stringify(answers)], { encoding: "utf8" }).stdout.trim();
+	const pythonRunner = ["python3", "-c", "import importlib.util, json, sys\nspec = importlib.util.spec_from_file_location('m', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\nclass Client:\n    def __init__(self, answer): self.answer = answer\n    def chat(self, messages): return self.answer\nprint([m.decide(Client(a), 'x') for a in json.loads(sys.argv[2])])"];
+	// The module path is a command-line argument, so the runner has to import it dynamically.
+	const tsRunner = ["bun", "-e", "const { decide } = await import(process.argv[1]); console.log(JSON.stringify(JSON.parse(process.argv[2]).map((a: string) => decide({ chat: () => a }, 'x'))))"];
+	for (const [file, runner] of [["decide.py", pythonRunner], ["decide.ts", tsRunner]] as const) {
+		const site = callSiteAt(rewriteRoot, `${file}:${file.endsWith(".py") ? 2 : 4}`)!;
+		const chain = labelChain(site.scope, site.branches, file.endsWith(".py"));
+		const original = join(rewriteRoot, file);
+		const rewritten = join(rewriteRoot, `rewritten-${file}`);
+		writeFileSync(rewritten, readFileSync(original, "utf8").replace(site.scope, typeof chain === "string" ? "" : chain.scope));
+		const before = outputs(original, runner);
+		check(typeof chain !== "string" && before.length > 0 && outputs(rewritten, runner) === before, `the ${file} label rewrite sends every answer, the fall-through included, to the branch it reached before`);
+	}
+	const split = callSiteAt(rewriteRoot, "split.py:2")!;
+	check(typeof labelChain(split.scope, split.branches, true) === "string", "separate ifs on the answer get no rewrite: both can run, one label could not");
+	check(codeUnits(rewriteRoot).filter((unit) => unit.rewritable && !unit.location.startsWith("rewritten-")).map((unit) => unit.location).sort().join() === "decide.py:2,decide.ts:4", "the survey marks only one-chain call sites as rewritable");
+	rmSync(rewriteRoot, { recursive: true, force: true });
 }

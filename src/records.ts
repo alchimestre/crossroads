@@ -22,6 +22,7 @@ export type CandidateRecord = {
 	occurrences: Occurrences | null;
 	churn?: number | null;
 	branchesOnAnswer?: boolean;
+	rewritable?: boolean;
 	fallback: { proposal: string; accepted: boolean };
 	overrides: Record<string, GateStatus>;
 	pilot: string | Record<string, unknown>;
@@ -89,6 +90,7 @@ function newRecord(id: string, unit: Unit, churn: number | null): CandidateRecor
 		occurrences: unit.occurrences ?? null,
 		churn,
 		branchesOnAnswer: unit.branchesOnAnswer,
+		rewritable: unit.rewritable,
 		fallback: { proposal: proposeFallback(unit.class), accepted: true },
 		overrides: {},
 		pilot: "not pilot-ready",
