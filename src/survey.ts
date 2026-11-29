@@ -147,10 +147,16 @@ function rewrite([runDir, id]: string[]): void {
 	const record = findRecord(loadRecords(runDir), id);
 	if (gateStatus(record) === "fail") throw new Error(`${id} is rejected: a rejected record never gets a rewrite`);
 	const root = resolve(runDir, "..", "..", "..");
+	if (record.locations.length > 1) throw new Error(`${id} merges ${record.locations.length} call sites: rewrite each by hand or split the record`);
 	const site = callSiteAt(root, record.locations[0]);
 	if (!site) throw new Error(`${record.locations[0]}: no LLM call whose answer drives a branch`);
 	const snippet = pickSnippet(record).replace("<INPUT>", argumentNames(site.call)[0] ?? "None");
-	const log = (indent: string, value: string) => snippet.replace("<CHOICE>", value).split("\n").map((line) => indent + line);
+	const python = record.locations[0].split(":")[0].endsWith(".py");
+	// The pick log must never change what the function does: a failed write is swallowed.
+	const guarded = (lines: string[], indent: string) => python
+		? [`${indent}try:`, ...lines.map((line) => `${indent}    ${line}`), `${indent}except Exception:`, `${indent}    pass`]
+		: [`${indent}try {`, ...lines.map((line) => `${indent}\t${line}`), `${indent}} catch {}`];
+	const log = (indent: string, value: string) => guarded(snippet.replace("<CHOICE>", value).split("\n"), indent);
 	const chain = labelChain(site.scope, site.branches, site.file.endsWith(".py"), log);
 	if (typeof chain === "string") throw new Error(`${record.locations[0]}: no rewrite: ${chain}`);
 	const path = join(root, site.file);
