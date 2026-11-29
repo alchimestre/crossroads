@@ -69,6 +69,8 @@ bun src/survey.ts rewrite <target>/.scratch/crossroads/<date> <id>
 
 The diff moves the if/elif chain on the LLM answer into a label function that keeps the original conditions in order, branches on the returned label, and logs each pick. Every answer reaches the branch it reached before; the prompt is unchanged. It prints only; review and apply it yourself.
 
+When the answer indexes a dict of integer keys (`situation_to_type.get(situation)`), the keys are the labels and the diff adds only the pick log before the lookup.
+
 ## Gates
 
 | Gate | Passes when | Otherwise |

@@ -364,6 +364,7 @@ function fullMatrix(cases: BenchCase[], make: (decider: RunResult["decider"], i:
 	writeFileSync(join(rewriteRoot, "decide.py"), python);
 	writeFileSync(join(rewriteRoot, "decide.ts"), typescript);
 	writeFileSync(join(rewriteRoot, "split.py"), "def split(client, text):\n    answer = client.chat(messages=[text])\n    if answer == \"a\":\n        log()\n    if answer == \"b\":\n        return 2\n");
+	writeFileSync(join(rewriteRoot, "scale.py"), "def decide(client, text):\n    answer = int(client.chat(messages=[text]))\n    to_kind = {\n        0: \"none\",\n        1: \"some\",\n    }\n    kind = to_kind.get(\n        answer, \"none\"\n    )\n    return kind\n");
 	const answers = ["refund", "escalate", "urgent", "keep", "something else", " refund "];
 	const outputs = (file: string, runner: string[]) => spawnSync(runner[0], [...runner.slice(1), file, JSON.stringify(answers)], { encoding: "utf8" }).stdout.trim();
 	const pythonRunner = ["python3", "-c", "import importlib.util, json, sys\nspec = importlib.util.spec_from_file_location('m', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\nclass Client:\n    def __init__(self, answer): self.answer = answer\n    def chat(self, messages): return self.answer\nprint([m.decide(Client(a), 'x') for a in json.loads(sys.argv[2])])"];
@@ -380,6 +381,9 @@ function fullMatrix(cases: BenchCase[], make: (decider: RunResult["decider"], i:
 	}
 	const split = callSiteAt(rewriteRoot, "split.py:2")!;
 	check(typeof labelChain(split.scope, split.branches, true) === "string", "separate ifs on the answer get no rewrite: both can run, one label could not");
-	check(codeUnits(rewriteRoot).filter((unit) => unit.rewritable && !unit.location.startsWith("rewritten-")).map((unit) => unit.location).sort().join() === "decide.py:2,decide.ts:4", "the survey marks only one-chain call sites as rewritable");
+	const scale = callSiteAt(rewriteRoot, "scale.py:2")!;
+	const scaleChain = labelChain(scale.scope, scale.branches, true, (indent, value) => [`${indent}picked.append(${value})`]);
+	check(typeof scaleChain !== "string" && scaleChain.labels.join() === "0,1,other" && scaleChain.scope.includes("    picked.append(answer)\n    kind = to_kind.get("), "an int-keyed dict lookup on the answer gets its keys as labels and only a pick log before the lookup");
+	check(codeUnits(rewriteRoot).filter((unit) => unit.rewritable && !unit.location.startsWith("rewritten-")).map((unit) => unit.location).sort().join() === "decide.py:2,decide.ts:4,scale.py:2", "the survey marks one-chain and dict-lookup call sites as rewritable");
 	rmSync(rewriteRoot, { recursive: true, force: true });
 }

@@ -13,12 +13,16 @@ const LITERAL_COLLECTION_REST = /^[^()[\]{}]*[)\]}]$/;
 const NEGATED = /!==?|\bnot\s+in\b/;
 const PYTHON_NAMES = { fn: "crossroads_label_of", value: "crossroads_label" };
 const TS_NAMES = { fn: "crossroadsLabelOf", value: "crossroadsLabel" };
+const MAPPING_LOOKUP = /^(\w+)(?:\.get\(|\[)\s*([\w.]+)$/;
+const INT_KEY = /(?:^|[\s,{])([0-9]+)\s*:/g;
 
 // Returns why no rewrite applies when the branches are not one chain of whole-condition tests on the answer.
 export function labelChain(scope: string, branches: string[], python: boolean, log: (indent: string, value: string) => string[] = () => []): LabelChain | string {
 	const names = python ? PYTHON_NAMES : TS_NAMES;
 	if (scope.includes(names.value)) return `${names.value} is already a name in this function`;
 	const lines = scope.split("\n");
+	const lookup = mappingLookup(scope, lines, branches, log);
+	if (lookup) return lookup;
 	const heads = chainHeads(lines, branches, python);
 	if (typeof heads === "string") return heads;
 	const labels = uniqueLabels(heads.map((head) => labelOf(head.condition)));
@@ -60,6 +64,21 @@ function chainHeads(lines: string[], branches: string[], python: boolean): Head[
 function wholeCondition(condition: string, branch: string): boolean {
 	if (condition === branch) return true;
 	return OPENS_COLLECTION.test(branch) && condition.startsWith(branch) && LITERAL_COLLECTION_REST.test(condition.slice(branch.length));
+}
+
+// The answer already indexes a dict of integer keys: the key is the label, so only a pick log goes in, just before the lookup.
+function mappingLookup(scope: string, lines: string[], branches: string[], log: (indent: string, value: string) => string[]): LabelChain | string | undefined {
+	const lookups = [...new Set(branches.map((branch) => branch.replace(/\s+/g, " ").trim().replace(/\( /, "(")))].map((branch) => branch.match(MAPPING_LOOKUP));
+	if (!lookups.length || lookups.some((lookup) => !lookup)) return undefined;
+	const [, mapping, answer] = lookups[0]!;
+	if (lookups.some((lookup) => lookup![1] !== mapping || lookup![2] !== answer)) return "the answer indexes more than one dict";
+	const body = scope.match(new RegExp(`\\b${mapping}\\s*(?::[^=\\n]+)?=\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+	const keys = [...body.matchAll(INT_KEY)].map((key) => key[1]);
+	const at = lines.findIndex((line) => new RegExp(`\\b${mapping}(?:\\.get\\(|\\[)`).test(line));
+	const indent = lines[at].match(/^\s*/)?.[0] ?? "";
+	const rewritten = [...lines];
+	rewritten.splice(at, 0, ...log(indent, answer));
+	return { labels: [...keys, FALLTHROUGH], scope: rewritten.join("\n") };
 }
 
 function labelOf(condition: string): string {

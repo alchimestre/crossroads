@@ -101,6 +101,8 @@ Never set an override or `fallback.accepted: false` yourself: ask the user.
 
 For a record whose Evidence line says "label rewrite available", run `bun "$crossroads/src/survey.ts" rewrite <run-dir> <id>`. The diff names each branch of the if/elif chain on the LLM answer with a label, keeps the original conditions in their order inside a label function, and logs each pick to `crossroads-picks.jsonl`. Show the user the diff and apply it only after they approve. The rewrite never changes the prompt or the order of the tests, so the logged picks are what the LLM decides today; they become the pilot's `logged` reference. Jev replaces the call only after a pilot pass on those picks.
 
+When the answer indexes a dict of integer keys, the keys are already the labels: the diff adds only the pick log before the lookup.
+
 No rewrite is offered when the answer is tested by separate ifs, when a condition tests more than the answer, or when another statement sits between the tests: one label could not reproduce those.
 
 # Pilot
