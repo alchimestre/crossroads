@@ -8,7 +8,7 @@ import type { DecisionBackend, Question } from "../src/backend.ts";
 import { effectiveConfidence, isFallback } from "../src/backend.ts";
 import type { BenchCase, RunResult } from "../src/bench.ts";
 import { HOLDOUT_CASES, PILOT_CASES, runCase, scoreBench, writeBench } from "../src/bench.ts";
-import { attachPicks, branchesOnAnswer, callSiteAt, cleanCommit, codeUnits, lineChurn, parseGraphGaps, routingUnits, schemaLabels } from "../src/extract.ts";
+import { attachPicks, branchesOnAnswer, callSiteAt, cleanCommit, codeUnits, lineChurn, parseGraphGaps, positionalArgumentNames, routingUnits, schemaLabels } from "../src/extract.ts";
 import { labelChain } from "../src/rewrite.ts";
 import { applyGates, buildRecords, carryForward, gateStatus, humanEdited, rank, readVerdicts, recordId, VERDICTS_FILE, writeVerdicts } from "../src/records.ts";
 import { pickSnippet, runPilot } from "../src/pilot.ts";
@@ -391,5 +391,10 @@ function fullMatrix(cases: BenchCase[], make: (decider: RunResult["decider"], i:
 	const [scaleAfter, scalePicks] = JSON.parse(scaleRunner("rewritten-scale.py") || "[[], []]");
 	check(scaleBefore.length === 3 && JSON.stringify(scaleAfter) === JSON.stringify(scaleBefore) && typeof scaleChain !== "string" && JSON.stringify(scalePicks) === JSON.stringify(scaleChain.labels), "the dict rewrite returns what it did for mapped and unmapped keys, and logs exactly its labels, an unmapped key as other");
 	check(codeUnits(rewriteRoot).filter((unit) => unit.rewritable && !unit.location.startsWith("rewritten-")).map((unit) => unit.location).sort().join() === "decide.py:2,decide.ts:4,scale.py:2", "the survey marks one-chain and dict-lookup call sites as rewritable");
+	check(positionalArgumentNames("llm.invoke(\n    request,\n    context=GenerationContext(flow=FLOW),\n)")[0] === "request", "the pick input is the positional argument, not a keyword name the call site does not hold");
+	const picksPath = join(rewriteRoot, "picks.jsonl");
+	const snippet = pickSnippet({ ...buildRecords(codeUnits(rewriteRoot), () => 0).find((record) => record.locations[0] === "scale.py:2")! }).replace("<CHOICE>", "'1'").replace("<INPUT>", "Request()");
+	spawnSync("python3", ["-c", `class Request:\n    pass\n${snippet}`], { env: { ...process.env, CROSSROADS_PICKS: picksPath } });
+	check(readFileSync(picksPath, "utf8").split("\n").filter(Boolean).length === 1, "a pick whose input is not JSON-serialisable is still written");
 	rmSync(rewriteRoot, { recursive: true, force: true });
 }
