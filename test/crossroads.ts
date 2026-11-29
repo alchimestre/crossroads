@@ -389,7 +389,7 @@ function fullMatrix(cases: BenchCase[], make: (decider: RunResult["decider"], i:
 	const scaleRunner = (file: string) => spawnSync("python3", ["-c", "import importlib.util, json, sys\nspec = importlib.util.spec_from_file_location('m', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\nclass Client:\n    def __init__(self, answer): self.answer = answer\n    def chat(self, messages): return self.answer\nprint(json.dumps([[m.decide(Client(a), 'x') for a in ['0', '1', '2']], getattr(m, 'picked', None)]))", join(rewriteRoot, file)], { encoding: "utf8" }).stdout.trim();
 	const [scaleBefore] = JSON.parse(scaleRunner("scale.py") || "[[]]");
 	const [scaleAfter, scalePicks] = JSON.parse(scaleRunner("rewritten-scale.py") || "[[], []]");
-	check(scaleBefore.length === 3 && JSON.stringify(scaleAfter) === JSON.stringify(scaleBefore) && JSON.stringify(scalePicks) === '[0,1,"other"]', "the dict rewrite returns what it did for mapped and unmapped keys, and logs an unmapped key as other");
+	check(scaleBefore.length === 3 && JSON.stringify(scaleAfter) === JSON.stringify(scaleBefore) && typeof scaleChain !== "string" && JSON.stringify(scalePicks) === JSON.stringify(scaleChain.labels), "the dict rewrite returns what it did for mapped and unmapped keys, and logs exactly its labels, an unmapped key as other");
 	check(codeUnits(rewriteRoot).filter((unit) => unit.rewritable && !unit.location.startsWith("rewritten-")).map((unit) => unit.location).sort().join() === "decide.py:2,decide.ts:4,scale.py:2", "the survey marks one-chain and dict-lookup call sites as rewritable");
 	rmSync(rewriteRoot, { recursive: true, force: true });
 }

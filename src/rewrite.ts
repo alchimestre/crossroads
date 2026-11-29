@@ -77,7 +77,7 @@ function mappingLookup(scope: string, lines: string[], branches: string[], log: 
 	const at = lines.findIndex((line) => new RegExp(`\\b${mapping}(?:\\.get\\(|\\[)`).test(line));
 	const indent = lines[at].match(/^\s*/)?.[0] ?? "";
 	const rewritten = [...lines];
-	rewritten.splice(at, 0, ...log(indent, `${answer} if ${answer} in ${mapping} else ${JSON.stringify(FALLTHROUGH)}`));
+	rewritten.splice(at, 0, ...log(indent, `str(${answer}) if ${answer} in ${mapping} else ${JSON.stringify(FALLTHROUGH)}`));
 	return { labels: [...keys, FALLTHROUGH], scope: rewritten.join("\n") };
 }
 
