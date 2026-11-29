@@ -255,10 +255,18 @@ export function argumentNames(call: string): string[] {
 	return [...new Set(names)];
 }
 
-// A keyword argument's name is a parameter of the callee, not a variable in scope; only positional names can be read at the call.
+// A keyword argument's name is a parameter of the callee, not a variable in scope; only names read as values can be logged.
+// A positional variable comes first; else the first variable read inside an argument expression (`{ messages: [text] }` gives `text`).
 export function positionalArgumentNames(call: string): string[] {
-	return [...new Set([...call.replace(QUOTED, '""').matchAll(POSITIONAL_ARGUMENT)].map((match) => match[1]))];
+	const text = call.replace(QUOTED, '""');
+	const positional = [...text.matchAll(POSITIONAL_ARGUMENT)].map((match) => match[1]);
+	const argumentsText = text.slice(text.indexOf("(") + 1);
+	const nested = [...argumentsText.matchAll(VALUE_NAME)].map((match) => match[1]).filter((name) => !NON_VALUE_WORDS[name]);
+	return [...new Set([...positional, ...nested])];
 }
+
+const VALUE_NAME = /(?<![\w.$])([A-Za-z_]\w*)\b(?!\s*[:(=.\w])/g;
+const NON_VALUE_WORDS: Record<string, true> = { true: true, false: true, null: true, undefined: true, None: true, True: true, False: true, await: true, new: true, this: true, self: true };
 
 const CONSTANT_NAME = /\b[A-Z][A-Z0-9_]+\b/g;
 const PYTHON_IMPORT = /^from\s+([\w.]+)\s+import\s+(\([^)]*\)|.*)$/gm;

@@ -392,6 +392,7 @@ function fullMatrix(cases: BenchCase[], make: (decider: RunResult["decider"], i:
 	check(scaleBefore.length === 3 && JSON.stringify(scaleAfter) === JSON.stringify(scaleBefore) && typeof scaleChain !== "string" && JSON.stringify(scalePicks) === JSON.stringify(scaleChain.labels), "the dict rewrite returns what it did for mapped and unmapped keys, and logs exactly its labels, an unmapped key as other");
 	check(codeUnits(rewriteRoot).filter((unit) => unit.rewritable && !unit.location.startsWith("rewritten-")).map((unit) => unit.location).sort().join() === "decide.py:2,decide.ts:4,scale.py:2", "the survey marks one-chain and dict-lookup call sites as rewritable");
 	check(positionalArgumentNames("llm.invoke(\n    request,\n    context=GenerationContext(flow=FLOW),\n)")[0] === "request", "the pick input is the positional argument, not a keyword name the call site does not hold");
+	check(positionalArgumentNames("client.chat({ messages: [text], model: MODEL.name })")[0] === "text", "an object argument logs the first variable it reads, not a key or a property");
 	const picksPath = join(rewriteRoot, "picks.jsonl");
 	const snippet = pickSnippet({ ...buildRecords(codeUnits(rewriteRoot), () => 0).find((record) => record.locations[0] === "scale.py:2")! }).replace("<CHOICE>", "'1'").replace("<INPUT>", "Request()");
 	spawnSync("python3", ["-c", `class Request:\n    pass\n${snippet}`], { env: { ...process.env, CROSSROADS_PICKS: picksPath } });
